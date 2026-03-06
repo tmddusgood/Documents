@@ -1,118 +1,118 @@
 ---
-description: 느리거나 실패한 Dependency로부터 자원을 보호하고 원인을 보존해보자
+description: 느리거나 실패한 의존성으로부터 자원을 보호하고 원인을 보존해보자
 ---
 
-# Circuit Breaker를 실패 격리 장치로 사용하기
+# 서킷 브레이커를 실패 격리 장치로 사용하기
 
-## Circuit Breaker가 해결하는 문제
+## 서킷 브레이커가 해결하는 문제
 
-downstream이 느려지면 caller의 thread와 connection이 응답을 기다린다. timeout까지 기다리는 요청이 계속 쌓이면 직접 장애가 없던 caller도 자원을 소진한다.
+다운스트림이 느려지면 호출자의 스레드와 연결이 응답을 기다린다. 타임아웃까지 기다리는 요청이 계속 쌓이면 직접 장애가 없던 호출자도 자원을 소진한다.
 
-Circuit Breaker는 최근 호출 결과가 실패 조건을 넘었을 때 새 호출을 빠르게 거절해 자원을 보호한다.
+서킷 브레이커는 최근 호출 결과가 실패 조건을 넘었을 때 새 호출을 빠르게 거절해 자원을 보호한다.
 
 ```text
-normal call
-  -> failure / slow call 증가
-  -> circuit open
-  -> fail fast
-  -> 제한된 probe
-  -> recover 또는 reopen
+정상 호출
+  -> 실패 / 느린 호출 증가
+  -> 서킷 브레이커 열림
+  -> 빠른 실패
+  -> 제한된 프로브
+  -> 복구 또는 재개방
 ```
 
 ## 상태 전이
 
-### Closed
+### 닫힘
 
-호출을 허용하고 결과를 sliding window에 기록한다.
+호출을 허용하고 결과를 이동 구간에 기록한다.
 
-### Open
+### 열림
 
-downstream 호출을 막고 즉시 fallback 또는 오류를 반환한다.
+다운스트림 호출을 막고 즉시 폴백 또는 오류를 반환한다.
 
-### Half-Open
+### 반열림
 
-제한된 probe 호출만 허용해 회복 여부를 확인한다. 성공 조건을 만족하면 Closed로 돌아가고 실패하면 다시 Open된다.
+제한된 프로브 호출만 허용해 회복 여부를 확인한다. 성공 조건을 만족하면 닫힌 상태로 돌아가고 실패하면 다시 열린다.
 
-Circuit Breaker는 downstream을 복구하지 않는다. caller가 실패한 dependency를 계속 압박하지 않도록 막을 뿐이다.
+서킷 브레이커는 다운스트림을 복구하지 않는다. 호출자가 실패한 의존성을 계속 압박하지 않도록 막을 뿐이다.
 
-## Timeout과 Circuit Breaker의 순서
+## 타임아웃과 서킷 브레이커의 순서
 
-Circuit Breaker는 각 호출이 언제 실패했는지 알아야 한다. timeout이 없으면 느린 호출이 끝나지 않아 window에 결과가 쌓이지 않고 caller resource도 계속 점유된다.
+서킷 브레이커는 각 호출이 언제 실패했는지 알아야 한다. 타임아웃이 없으면 느린 호출이 끝나지 않아 구간에 결과가 쌓이지 않고 호출자 리소스도 계속 점유된다.
 
 ```text
-Time Limiter / Client Timeout
-  -> Circuit Breaker가 slow 또는 failure 기록
-  -> Retry 여부 판단
+호출 시간 제한 / 클라이언트 타임아웃
+  -> 서킷 브레이커가 느린 또는 실패 기록
+  -> 재시도 여부 판단
 ```
 
-retry를 circuit breaker 안쪽에 둘지 바깥쪽에 둘지에 따라 통계 의미가 달라진다. 논리 요청 하나를 기록할지 각 시도를 기록할지 명시한다.
+재시도를 서킷 브레이커 안쪽에 둘지 바깥쪽에 둘지에 따라 통계 의미가 달라진다. 논리 요청 하나를 기록할지 각 시도를 기록할지 명시한다.
 
-## Circuit의 단위
+## 서킷 브레이커의 단위
 
-모든 external API를 하나의 circuit으로 묶으면 한 endpoint 장애가 다른 기능까지 막을 수 있다.
+모든 외부 API를 하나의 서킷 브레이커로 묶으면 한 엔드포인트 장애가 다른 기능까지 막을 수 있다.
 
 분리 기준은 다음과 같다.
 
-* 독립적인 downstream service
-* 서로 다른 latency와 failure 특성
-* 별도 quota와 인증
-* 기능별 fallback 가능성
+* 독립적인 다운스트림 서비스
+* 서로 다른 지연 시간과 실패 특성
+* 별도 할당량과 인증
+* 기능별 폴백 가능성
 * 서로 다른 중요도
 
-너무 세밀하게 나누면 상태 수와 설정이 많아진다. 같은 failure domain과 recovery 정책을 공유하는 호출끼리 묶는다.
+너무 세밀하게 나누면 상태 수와 설정이 많아진다. 같은 실패 도메인과 회복 정책을 공유하는 호출끼리 묶는다.
 
-## Failure와 Slow Call
+## 실패와 느린 호출
 
-HTTP server error만 실패로 기록하면 timeout 직전까지 느린 요청이 누적되는 상황을 늦게 감지할 수 있다. slow call 기준을 함께 둘 수 있다.
+HTTP 서버 오류만 실패로 기록하면 타임아웃 직전까지 느린 요청이 누적되는 상황을 늦게 감지할 수 있다. 느린 호출 기준을 함께 둘 수 있다.
 
-반대로 사용자 validation error와 정상적인 not found까지 failure로 기록하면 circuit이 잘못 열린다. exception과 status를 업무 의미에 따라 분류한다.
+반대로 사용자 검증 오류와 정상적인 리소스 없음 응답까지 실패로 기록하면 서킷 브레이커가 잘못 열린다. 예외와 상태를 업무 의미에 따라 분류한다.
 
 ```text
 기록 대상 후보
-  timeout
-  connection failure
-  retryable server error
-  slow call
+  타임아웃
+  연결 실패
+  재시도 가능한 서버 오류
+  느린 호출
 
 제외 대상 후보
-  validation failure
-  authentication failure
-  expected business rejection
+  검증 실패
+  인증 실패
+  예상된 비즈니스 거부
 ```
 
-## 최소 Sample과 Sliding Window
+## 최소 표본과 이동 구간
 
-traffic이 적은 endpoint에서 초기 실패 하나만으로 circuit이 열리면 불안정해질 수 있다. 평가를 시작할 최소 sample과 count-based 또는 time-based window를 정한다.
+트래픽이 적은 엔드포인트에서 초기 실패 하나만으로 서킷 브레이커가 열리면 불안정해질 수 있다. 평가를 시작할 최소 표본과 개수 기반 또는 시간 기반 구간을 정한다.
 
-값을 선택할 때는 traffic, 요청 비용, 복구 시간과 허용 가능한 사용자 영향을 본다. 다른 서비스의 설정을 그대로 복사하지 않는다.
+값을 선택할 때는 트래픽, 요청 비용, 복구 시간과 허용 가능한 사용자 영향을 본다. 다른 서비스의 설정을 그대로 복사하지 않는다.
 
-## Fallback 설계
+## 폴백 설계
 
-fallback은 기능의 의미에 따라 다르다.
+폴백은 기능의 의미에 따라 다르다.
 
-* cached data 반환
+* 캐시된 데이터 반환
 * 선택 기능 생략
-* 비동기 queue로 전환
-* retry 가능한 오류 반환
+* 비동기 큐로 전환
+* 재시도 가능한 오류 반환
 * 즉시 명시적 실패
 
-오래된 데이터를 반환한다면 freshness와 degraded 상태를 응답에 드러낸다. 쓰기 요청을 성공처럼 응답하고 나중에 처리하려면 durable queue와 상태 조회 계약이 필요하다.
+오래된 데이터를 반환한다면 최신성과 기능 축소 상태를 응답에 드러낸다. 쓰기 요청을 성공처럼 응답하고 나중에 처리하려면 내구성 있는 큐와 상태 조회 계약이 필요하다.
 
-fallback 자체도 실패할 수 있으므로 단순하고 외부 의존성이 적어야 한다.
+폴백 자체도 실패할 수 있으므로 단순하고 외부 의존성이 적어야 한다.
 
 ## 관측해야 할 것
 
-* state transition
-* permitted와 rejected call
-* failure와 slow-call 분류
-* fallback outcome
-* half-open probe 결과
-* downstream latency와 error
-* retry attempt
+* 상태 전이
+* 허용 호출과 거부 호출
+* 실패와 느린-호출 분류
+* 폴백 결과
+* 반열림 프로브 결과
+* 다운스트림 지연 시간과 오류
+* 재시도 횟수
 
-Circuit Open 응답만 집계하면 근본 원인이 가려진다. Open 직전의 downstream signal을 함께 보존한다.
+서킷 브레이커 열림 응답만 집계하면 근본 원인이 가려진다. 열림 직전의 다운스트림 신호를 함께 보존한다.
 
-구조화 event 예시는 다음과 같다.
+구조화 이벤트 예시는 다음과 같다.
 
 ```json
 {
@@ -125,27 +125,27 @@ Circuit Open 응답만 집계하면 근본 원인이 가려진다. Open 직전�
 }
 ```
 
-## Bulkhead와 함께 사용하기
+## 벌크헤드와 함께 사용하기
 
-Circuit Breaker가 열리기 전에도 느린 호출이 caller resource를 점유할 수 있다. dependency별 thread pool, semaphore와 connection pool로 동시 실행 수를 제한하는 Bulkhead를 함께 사용할 수 있다.
+서킷 브레이커가 열리기 전에도 느린 호출이 호출자 리소스를 점유할 수 있다. 의존성별 스레드 풀, 세마포어와 연결 풀로 동시 실행 수를 제한하는 벌크헤드를 함께 사용할 수 있다.
 
 ```text
-Bulkhead
+벌크헤드
   -> 동시에 진행할 호출 수 제한
 
-Circuit Breaker
+서킷 브레이커
   -> 최근 실패 상태에 따라 호출 허용 여부 결정
 ```
 
-queue를 무제한으로 두면 bulkhead 밖에서 latency가 누적된다. queue와 wait timeout도 제한한다.
+큐를 무제한으로 두면 벌크헤드 밖에서 지연 시간이 누적된다. 큐와 대기 타임아웃도 제한한다.
 
-## Test 방법
+## 테스트 방법
 
-Circuit Breaker는 정상 환경에서 동작이 보이지 않는다. controllable stub으로 failure mode를 만든다.
+서킷 브레이커는 정상 환경에서 동작이 보이지 않는다. 제어 가능한 스텁으로 실패 유형을 만든다.
 
-* connection 거절
+* 연결 거절
 * 응답 지연
-* server error
+* 서버 오류
 * 부분 회복
 * 간헐적 오류
 
@@ -153,25 +153,25 @@ Circuit Breaker는 정상 환경에서 동작이 보이지 않는다. controllab
 
 ```text
 조건 충족 전 정상 호출
-  -> state open
-  -> fail-fast와 resource 보호
-  -> half-open probe 제한
-  -> 회복 후 close
-  -> 재장애 시 reopen
+  -> 상태 열림
+  -> 빠른 실패와 리소스 보호
+  -> 반열림 프로브 제한
+  -> 회복 후 닫힘
+  -> 재장애 시 재개방
 ```
 
-fallback 응답이 SLO와 client retry에 어떻게 집계되는지도 확인한다.
+폴백 응답이 SLO와 클라이언트 재시도에 어떻게 집계되는지도 확인한다.
 
 ## 결론을 내려보자
 
-Circuit Breaker는 오류를 감추는 장치가 아니다.
+서킷 브레이커는 오류를 감추는 장치가 아니다.
 
-* timeout으로 개별 호출의 끝을 먼저 정의한다.
-* failure domain과 recovery 정책에 맞춰 circuit을 나눈다.
-* 예상된 business error를 failure 통계에서 제외한다.
-* fallback의 degraded 상태를 숨기지 않는다.
-* state transition과 원래 downstream 원인을 함께 관측한다.
-* Bulkhead와 제한된 queue로 열리기 전의 자원도 보호한다.
+* 타임아웃으로 개별 호출의 끝을 먼저 정의한다.
+* 실패 도메인과 회복 정책에 맞춰 서킷 브레이커를 나눈다.
+* 예상된 비즈니스 오류를 실패 통계에서 제외한다.
+* 폴백의 기능 축소 상태를 숨기지 않는다.
+* 상태 전이와 원래 다운스트림 원인을 함께 관측한다.
+* 벌크헤드와 제한된 큐로 열리기 전의 자원도 보호한다.
 
 ### 참고
 

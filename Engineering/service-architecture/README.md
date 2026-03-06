@@ -2,19 +2,19 @@
 description: 분산 애플리케이션의 서비스 경계와 운영 원칙
 ---
 
-# Service Architecture
+# 서비스 아키텍처
 
 여러 도메인과 외부 시스템을 연결하는 애플리케이션에서는 하나의 요청이 인증, 도메인 정책, 데이터 조회와 외부 API 연동을 차례로 지난다. 기능이 늘어날수록 코드를 추가하는 일보다 경계를 유지하는 일이 중요해진다.
 
 > 어떤 코드가 어디에 있어야 변경과 장애의 범위를 통제할 수 있을까?
 
-이 시리즈는 `gateway`, `domain service`, `integration adapter`, `read service`를 예시로 서비스 경계를 정의하는 일반적인 기준을 설명한다.
+이 시리즈는 게이트웨이, 도메인 서비스, 연동 어댑터, 조회 서비스를 예시로 서비스 경계를 정의하는 일반적인 기준을 설명한다.
 
 ## 다루는 내용
 
 * 서비스는 어떤 기준으로 나눌까
 * 도메인 규칙과 외부 API 연동을 왜 분리할까
-* Gateway는 인증과 장애 처리에 어디까지 관여해야 하는가
+* 게이트웨이는 인증과 장애 처리에 어디까지 관여해야 하는가
 * 분산된 서비스를 하나의 운영 단위로 어떻게 다룰까
 
 ## 시스템을 보는 기준
@@ -33,5 +33,5 @@ description: 분산 애플리케이션의 서비스 경계와 운영 원칙
 ## 목차
 
 1. [서비스 경계는 어떻게 나눌까?](01-system-boundaries.md)
-2. [외부 API를 Integration 경계로 모으는 이유](02-external-integration-boundary.md)
-3. [Gateway는 어디까지 책임져야 할까?](03-gateway-failure-boundary.md)
+2. [외부 API를 연동 경계로 모으는 이유](02-external-integration-boundary.md)
+3. [게이트웨이는 어디까지 책임져야 할까?](03-gateway-failure-boundary.md)

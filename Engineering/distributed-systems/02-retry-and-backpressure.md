@@ -1,177 +1,177 @@
 ---
-description: 재시도 가능한 실패를 구분하고 처리 속도를 downstream capacity에 맞추어보자
+description: 재시도 가능한 실패를 구분하고 처리 속도를 다운스트림 용량에 맞추어보자
 ---
 
-# Retry가 장애를 키우지 않게 만들기
+# 재시도가 장애를 키우지 않게 만들기
 
 ## 실패하면 다시 호출하면 될까?
 
-Retry는 일시적인 오류를 숨길 수 있지만, 느려진 downstream에 더 많은 요청을 보내 장애를 확대할 수도 있다.
+재시도는 일시적인 오류를 숨길 수 있지만, 느려진 다운스트림에 더 많은 요청을 보내 장애를 확대할 수도 있다.
 
 ```text
 원래 요청
-  + retry 요청
-  + timeout 뒤 client 재요청
-  + queue redelivery
+  + 재시도 요청
+  + 타임아웃 뒤 클라이언트 재요청
+  + 큐 재전달
 ```
 
-retry 정책은 "몇 번"보다 다음 질문에서 시작한다.
+재시도 정책은 "몇 번"보다 다음 질문에서 시작한다.
 
 * 실패가 일시적인가
 * 같은 작업을 다시 실행해도 안전한가
-* 전체 deadline 안에 시간이 남았는가
-* downstream이 회복할 여지가 있는가
+* 전체 제한 시간 안에 시간이 남았는가
+* 다운스트림이 회복할 여지가 있는가
 * 중복 결과를 어떻게 제거할 것인가
 
 ## 재시도 가능한 오류 구분
 
 ### 재시도를 검토할 수 있는 오류
 
-* 일시적인 connection failure
-* 일부 server error
-* 명시적인 rate limit과 retry hint
-* leader election이나 짧은 service unavailable
+* 일시적인 연결 실패
+* 일부 서버 오류
+* 명시적인 호출량 제한과 재시도 지침
+* 리더 선출이나 짧은 서비스 불가 상태
 
 ### 기본적으로 재시도하지 않는 오류
 
-* validation failure
+* 검증 실패
 * 인증과 권한 오류
-* 존재하지 않는 resource
-* 지원하지 않는 schema
-* business rule 거절
+* 존재하지 않는 리소스
+* 지원하지 않는 스키마
+* 비즈니스 규칙 거절
 * 입력 크기 제한 초과
 
-status code만으로 결정하지 않는다. 호출 대상의 계약과 operation 의미를 함께 본다.
+상태 코드만으로 결정하지 않는다. 호출 대상의 계약과 작업 의미를 함께 본다.
 
 ## 멱등성부터 확인하기
 
-조회 요청은 일반적으로 다시 실행하기 쉽다. 지급, 주문과 message 발행은 중복 side effect가 생길 수 있다.
+조회 요청은 일반적으로 다시 실행하기 쉽다. 지급, 주문과 메시지 발행은 중복 부수 효과가 생길 수 있다.
 
-쓰기 요청에는 idempotency key를 사용한다.
+쓰기 요청에는 멱등성 키를 사용한다.
 
 ```text
-Client / Caller
-  -> stable idempotency key
-  -> Server가 처리 상태 저장
-  -> 같은 key 재요청에 기존 결과 반환
+클라이언트 / 호출자
+  -> 안정 멱등성 키
+  -> 서버가 처리 상태 저장
+  -> 같은 키 재요청에 기존 결과 반환
 ```
 
-key의 scope와 보존 기간을 정의하고 request payload가 다른데 같은 key를 사용하면 거절한다. database unique constraint를 마지막 방어층으로 둔다.
+키의 적용 범위와 보존 기간을 정의하고 요청 페이로드가 다른데 같은 키를 사용하면 거절한다. 데이터베이스 고유 제약을 마지막 방어층으로 둔다.
 
-## Exponential Backoff와 Jitter
+## 지수 백오프와 지터
 
-고정 간격으로 모든 client가 retry하면 같은 시점에 다시 traffic이 몰린다. exponential backoff는 시도마다 대기 시간을 늘리고 jitter는 client별 시점을 분산한다.
+고정 간격으로 모든 클라이언트가 재시도하면 같은 시점에 다시 트래픽이 몰린다. 지수 백오프는 시도마다 대기 시간을 늘리고 지터는 클라이언트별 시점을 분산한다.
 
 ```text
-delay = min(cap, base * growth(attempt)) + jitter
+지연 = min(상한, 기준값 * 증가 함수(시도 횟수)) + 지터
 ```
 
 정확한 식보다 다음 제약이 중요하다.
 
-* 전체 deadline을 넘지 않는다.
-* server가 `Retry-After`를 제공하면 존중한다.
-* attempt마다 새 request ID를 만들지 말고 원 요청과 연결한다.
-* 최대 대기와 attempt를 제한한다.
-* retry 후 성공과 최종 실패를 각각 metric으로 남긴다.
+* 전체 제한 시간을 넘지 않는다.
+* 서버가 `Retry-After`를 제공하면 존중한다.
+* 시도마다 새 요청 ID를 만들지 말고 원 요청과 연결한다.
+* 최대 대기와 시도를 제한한다.
+* 재시도 후 성공과 최종 실패를 각각 지표로 남긴다.
 
-## 계층별 Retry 증폭
+## 계층별 재시도 증폭
 
-Gateway, Business, HTTP client와 SDK가 모두 retry하면 시도 횟수가 곱해진다.
-
-```text
-Gateway retry
-  x Service retry
-    x Client library retry
-```
-
-한 계층이 주된 retry 책임을 갖게 하고 나머지는 제한하거나 끈다. 짧은 transport retry와 업무 작업 재시도를 구분한다.
-
-전체 request deadline을 context로 전달하면 안쪽 계층이 남은 시간보다 긴 retry를 시작하지 않게 할 수 있다.
-
-## Retry Budget
-
-정상 traffic에 비해 retry traffic이 일정 범위를 넘지 않게 budget을 둘 수 있다.
+게이트웨이, 비즈니스, HTTP 클라이언트와 SDK가 모두 재시도하면 시도 횟수가 곱해진다.
 
 ```text
-retry ratio = retry attempts / original attempts
+게이트웨이 재시도
+  x 서비스 재시도
+    x 클라이언트 라이브러리 재시도
 ```
 
-budget이 소진되면 즉시 실패하거나 queue로 전환해 downstream이 회복할 시간을 준다. retry 성공률이 낮아지는 순간에는 더 많은 retry보다 circuit breaker와 load shedding이 필요할 수 있다.
+한 계층이 주된 재시도 책임을 갖게 하고 나머지는 제한하거나 끈다. 짧은 전송 계층 재시도와 업무 작업 재시도를 구분한다.
 
-## Backpressure란 무엇일까?
+전체 요청 제한 시간을 컨텍스트로 전달하면 안쪽 계층이 남은 시간보다 긴 재시도를 시작하지 않게 할 수 있다.
 
-producer가 consumer보다 빠르면 queue가 계속 자란다. Backpressure는 downstream이 처리 가능한 속도를 upstream에 전달하거나 강제로 제한하는 메커니즘이다.
+## 재시도 예산
+
+정상 트래픽에 비해 재시도 트래픽이 일정 범위를 넘지 않게 예산을 둘 수 있다.
 
 ```text
-incoming rate > processing rate
-  -> queue depth 증가
-  -> waiting time 증가
-  -> stale work 증가
-  -> memory / storage pressure
+재시도 비율 = 재시도 횟수 / 최초 시도 횟수
 ```
 
-단순 queue 추가는 burst를 흡수하지만 지속적인 capacity 부족을 해결하지 않는다.
+예산이 소진되면 즉시 실패하거나 큐로 전환해 다운스트림이 회복할 시간을 준다. 재시도 성공률이 낮아지는 순간에는 더 많은 재시도보다 서킷 브레이커와 부하 차단이 필요할 수 있다.
 
-## Worker Concurrency와 Prefetch
+## 백프레셔란 무엇일까?
 
-consumer가 한 번에 가져오는 message와 동시에 처리하는 작업 수를 제한한다.
-
-* 낮으면 resource를 충분히 사용하지 못할 수 있다.
-* 높으면 database, provider와 connection pool을 압박한다.
-* 긴 작업이 섞이면 short task가 뒤에서 기다릴 수 있다.
-
-workload 종류별 queue 또는 priority를 나누고, processing time과 downstream capacity를 기준으로 concurrency를 조절한다.
-
-ack는 처리 완료 뒤에 수행한다. 처리 전에 ack하면 worker crash에서 message가 유실될 수 있다. 완료 뒤 ack하면 중복 전달 가능성이 있으므로 consumer write를 멱등하게 만든다.
-
-## Queue Age를 보자
-
-queue depth만으로 사용자 대기 시간을 알 수 없다. message 크기와 worker 수가 다르면 같은 depth의 의미도 달라진다.
-
-oldest message age와 end-to-end processing latency를 함께 본다.
+프로듀서가 컨슈머보다 빠르면 큐가 계속 자란다. 백프레셔는 다운스트림이 처리 가능한 속도를 업스트림에 전달하거나 강제로 제한하는 메커니즘이다.
 
 ```text
-enqueue time
-  -> dequeue time
-  -> processing finish time
+유입률 > 처리율
+  -> 큐 깊이 증가
+  -> 대기 시간 증가
+  -> 오래된 작업 증가
+  -> 메모리 / 저장소 압력
 ```
 
-오래된 작업이 더 이상 가치가 없다면 TTL과 cancellation 정책을 둔다. 예를 들어 최신 상태만 필요한 작업은 이전 message를 합치거나 덮어쓸 수 있다.
+단순 큐 추가는 버스트를 흡수하지만 지속적인 용량 부족을 해결하지 않는다.
 
-## Dead Letter Queue
+## 워커 동시성과 프리페치
 
-반복 실패한 message를 main queue에 계속 돌리면 poison message가 처리량을 소모한다. 재시도 불가능하거나 정책을 모두 소진한 message는 DLQ로 이동한다.
+컨슈머가 한 번에 가져오는 메시지와 동시에 처리하는 작업 수를 제한한다.
 
-DLQ에는 원 message와 함께 다음 정보를 남긴다.
+* 낮으면 리소스를 충분히 사용하지 못할 수 있다.
+* 높으면 데이터베이스, 외부 서비스와 연결 풀을 압박한다.
+* 긴 작업이 섞이면 짧은 태스크가 뒤에서 기다릴 수 있다.
 
-* failure type
-* attempt history
-* schema version
-* first와 last failure time
-* source topic과 partition context
-* correlation ID
+워크로드 종류별 큐 또는 우선순위를 나누고, 처리 시간과 다운스트림 용량을 기준으로 동시성을 조절한다.
 
-DLQ는 쓰레기통이 아니다. alert, 원인 분류, 수정 뒤 replay와 폐기 절차가 있어야 한다.
+확인 응답은 처리 완료 뒤에 수행한다. 처리 전에 확인 응답하면 워커 장애에서 메시지가 유실될 수 있다. 완료 뒤 확인 응답하면 중복 전달 가능성이 있으므로 컨슈머 쓰기를 멱등하게 만든다.
 
-## Load Shedding
+## 큐 대기 시간을 보자
 
-queue와 resource가 위험 수준에 도달하면 중요도가 낮은 요청을 빠르게 거절해 핵심 기능을 보호할 수 있다.
+큐 깊이만으로 사용자 대기 시간을 알 수 없다. 메시지 크기와 워커 수가 다르면 같은 깊이의 의미도 달라진다.
 
-* admission control
-* per-client quota
-* priority queue
-* stale request drop
-* optional feature degrade
+가장 오래된 메시지의 대기 시간과 종단 간 처리 지연 시간을 함께 본다.
 
-늦게 실패하는 것보다 retry 가능 여부와 함께 빠르게 실패하는 것이 전체 안정성에 유리할 수 있다.
+```text
+대기열 등록 시간
+  -> 대기열 반출 시간
+  -> 처리 완료 시간
+```
+
+오래된 작업이 더 이상 가치가 없다면 유효 기간(TTL)과 취소 정책을 둔다. 예를 들어 최신 상태만 필요한 작업은 이전 메시지를 합치거나 덮어쓸 수 있다.
+
+## 데드 레터 큐
+
+반복 실패한 메시지를 기본 큐에 계속 돌리면 처리 불가 메시지가 처리량을 소모한다. 재시도 불가능하거나 정책을 모두 소진한 메시지는 데드 레터 큐(DLQ)로 이동한다.
+
+DLQ에는 원 메시지와 함께 다음 정보를 남긴다.
+
+* 실패 타입
+* 시도 이력
+* 스키마 버전
+* 최초와 최근 실패 시간
+* 소스 토픽과 파티션 컨텍스트
+* 상관관계 ID
+
+DLQ는 쓰레기통이 아니다. 알림, 원인 분류, 수정 뒤 재생과 폐기 절차가 있어야 한다.
+
+## 부하 차단
+
+큐와 리소스가 위험 수준에 도달하면 중요도가 낮은 요청을 빠르게 거절해 핵심 기능을 보호할 수 있다.
+
+* 수락 제어
+* 클라이언트별 할당량
+* 우선순위 큐
+* 오래된 요청 폐기
+* 선택 기능 비활성화
+
+늦게 실패하는 것보다 재시도 가능 여부와 함께 빠르게 실패하는 것이 전체 안정성에 유리할 수 있다.
 
 ## 결론을 내려보자
 
-Retry와 queue는 실패를 없애는 장치가 아니다.
+재시도와 큐는 실패를 없애는 장치가 아니다.
 
 * 재시도 가능한 오류와 영구 오류를 구분한다.
-* side effect가 있는 요청은 멱등성을 먼저 만든다.
-* exponential backoff, jitter와 전체 deadline을 함께 사용한다.
-* 여러 계층의 retry가 곱해지지 않게 책임을 정한다.
-* concurrency, queue age와 downstream capacity로 backpressure를 건다.
-* DLQ와 load shedding까지 복구 정책에 포함한다.
+* 부수 효과가 있는 요청은 멱등성을 먼저 만든다.
+* 지수 백오프, 지터와 전체 제한 시간을 함께 사용한다.
+* 여러 계층의 재시도가 곱해지지 않게 책임을 정한다.
+* 동시성, 큐 대기 시간과 다운스트림 용량으로 백프레셔를 건다.
+* DLQ와 부하 차단까지 복구 정책에 포함한다.

@@ -1,169 +1,169 @@
 ---
-description: Application readiness와 traffic 전환, graceful shutdown을 연결해 배포 중 오류를 줄여보자
+description: 애플리케이션 준비 상태와 트래픽 전환, 정상 종료를 연결해 배포 중 오류를 줄여보자
 ---
 
-# JVM Warm-up 구간을 배포에서 격리하기
+# JVM 워밍업 구간을 배포에서 격리하기
 
-## Process 시작과 준비 완료는 다르다
+## 프로세스 시작과 준비 완료는 다르다
 
-JVM process가 port를 열었다고 정상 traffic을 처리할 준비가 끝난 것은 아니다.
+JVM 프로세스가 포트를 열었다고 정상 트래픽을 처리할 준비가 끝난 것은 아니다.
 
 시작 과정에는 다음 작업이 포함될 수 있다.
 
-* class loading과 JIT compilation
-* Spring context 초기화
-* database와 HTTP connection pool 생성
-* cache loading
-* configuration 검증
-* message consumer 준비
+* 클래스 로딩과 JIT 컴파일
+* Spring 컨텍스트 초기화
+* 데이터베이스와 HTTP 연결 풀 생성
+* 캐시 로딩
+* 설정 검증
+* 메시지 컨슈머 준비
 
-Load Balancer가 너무 일찍 traffic을 보내면 배포 직후에만 latency와 timeout이 증가한다.
+로드 밸런서가 너무 일찍 트래픽을 보내면 배포 직후에만 지연 시간과 타임아웃이 증가한다.
 
-## Startup, Liveness와 Readiness
+## 시작 단계, 라이브니스와 준비 상태
 
 세 신호는 질문이 다르다.
 
 | 신호 | 질문 |
 | --- | --- |
-| Startup | 초기화가 끝났는가 |
-| Liveness | process를 재시작해야 하는가 |
-| Readiness | 지금 새 traffic을 받을 수 있는가 |
+| 시작 단계 | 초기화가 끝났는가 |
+| 라이브니스 | 프로세스를 재시작해야 하는가 |
+| 준비 상태 | 지금 새 트래픽을 받을 수 있는가 |
 
-ECS에서는 container health check와 target group health check가 이 의미를 나누어 맡을 수 있다. Kubernetes에서는 startup, liveness와 readiness probe로 명시한다.
+ECS에서는 컨테이너 헬스 체크와 대상 그룹 헬스 체크가 이 의미를 나누어 맡을 수 있다. Kubernetes에서는 시작 단계, 라이브니스와 준비 상태 프로브로 명시한다.
 
-health endpoint가 단순히 고정 문자열을 반환하면 application 초기화 실패를 놓칠 수 있다. 반대로 모든 downstream을 포함하면 외부 장애가 task 재시작으로 번질 수 있다. traffic을 받기 위한 필수 조건만 readiness에 포함한다.
+상태 확인 엔드포인트가 단순히 고정 문자열을 반환하면 애플리케이션 초기화 실패를 놓칠 수 있다. 반대로 모든 다운스트림을 포함하면 외부 장애가 태스크 재시작으로 번질 수 있다. 트래픽을 받기 위한 필수 조건만 준비 상태에 포함한다.
 
-## Rolling Update의 안전 조건
+## 롤링 갱신의 안전 조건
 
-무중단 rolling update에는 다음 조건이 필요하다.
+무중단 롤링 갱신에는 다음 조건이 필요하다.
 
-* 복수 replica
-* 새 replica를 먼저 만들 spare capacity
-* 새 replica가 준비될 때까지 기존 replica 유지
-* readiness 통과 뒤 target 등록
-* 종료 대상에서 새 traffic 제거
-* 진행 중인 요청을 마칠 graceful period
-* 실패 rollout을 멈출 기준
+* 복수 레플리카
+* 새 레플리카를 먼저 만들 여유 용량
+* 새 레플리카가 준비될 때까지 기존 레플리카 유지
+* 준비 상태 통과 뒤 대상 등록
+* 종료 대상에서 새 트래픽 제거
+* 진행 중인 요청을 마칠 정상 종료 유예 시간
+* 실패 롤아웃을 멈출 기준
 
 ```mermaid
 sequenceDiagram
-    participant Scheduler
-    participant New as New Task
-    participant LB as Load Balancer
-    participant Old as Old Task
-    Scheduler->>New: start
-    New->>New: initialize and warm up
-    New-->>LB: ready
-    LB->>New: begin traffic
-    LB-->>Old: deregister
-    Old->>Old: drain in-flight requests
-    Scheduler->>Old: stop
+    participant Scheduler as 스케줄러
+    participant New as 신규 태스크
+    participant LB as 로드 밸런서
+    participant Old as 기존 태스크
+    Scheduler->>New: 시작
+    New->>New: 초기화와 워밍업
+    New-->>LB: 준비 완료
+    LB->>New: 트래픽 전달 시작
+    LB-->>Old: 대상 등록 해제
+    Old->>Old: 처리 중 요청 완료
+    Scheduler->>Old: 종료
 ```
 
-순서가 바뀌면 capacity gap이 생긴다.
+순서가 바뀌면 용량 공백이 생긴다.
 
-## Warm-up은 Traffic으로만 해야 할까?
+## 워밍업은 트래픽으로만 해야 할까?
 
-첫 사용자 요청이 class loading과 cache miss 비용을 모두 부담하지 않게 warm-up을 고려할 수 있다.
+첫 사용자 요청이 클래스 로딩과 캐시 미적중 비용을 모두 부담하지 않게 워밍업을 고려할 수 있다.
 
-* application startup runner에서 필수 cache 준비
-* 대표 query의 connection과 plan 준비
-* 제한된 내부 warm-up endpoint 호출
-* 낮은 비율의 canary traffic
+* 애플리케이션 시작 단계 실행기에서 필수 캐시 준비
+* 대표 쿼리의 연결과 실행 계획 준비
+* 제한된 내부 워밍업 엔드포인트 호출
+* 낮은 비율의 카나리 트래픽
 
-warm-up이 실제 데이터를 변경하지 않도록 읽기 전용이거나 멱등성을 보장한다. 모든 endpoint를 미리 호출하는 방식은 시작 시간을 길게 만들고 불필요한 side effect를 만들 수 있다.
+워밍업이 실제 데이터를 변경하지 않도록 읽기 전용이거나 멱등성을 보장한다. 모든 엔드포인트를 미리 호출하는 방식은 시작 시간을 길게 만들고 불필요한 부수 효과를 만들 수 있다.
 
-## Graceful Shutdown
+## 정상 종료
 
-종료 시에는 새 요청을 받지 않고 진행 중인 요청을 마친 뒤 process를 끝내야 한다.
+종료 시에는 새 요청을 받지 않고 진행 중인 요청을 마친 뒤 프로세스를 끝내야 한다.
 
 ```text
-termination signal
-  -> readiness false
-  -> target deregistration
-  -> new request 중단
-  -> in-flight request 완료
-  -> consumer와 connection 정리
-  -> process exit
+종료 신호
+  -> 준비 상태 비활성
+  -> 대상 등록 해제
+  -> 신규 요청 중단
+  -> 처리 중 요청 완료
+  -> 컨슈머와 연결 정리
+  -> 프로세스 종료
 ```
 
-application graceful timeout, load balancer deregistration delay와 orchestrator stop timeout이 서로 맞아야 한다. 바깥 계층이 먼저 강제 종료하면 application 설정은 효과가 없다.
+애플리케이션 정상 종료 타임아웃, 로드 밸런서 등록 해제 지연과 오케스트레이터 종료 타임아웃이 서로 맞아야 한다. 바깥 계층이 먼저 강제 종료하면 애플리케이션 설정은 효과가 없다.
 
-긴 비동기 작업은 HTTP 요청과 다른 종료 정책이 필요하다. 새 message 수신을 멈추고 현재 작업을 완료하거나 lease를 반환해 다른 worker가 다시 처리하게 한다.
+긴 비동기 작업은 HTTP 요청과 다른 종료 정책이 필요하다. 새 메시지 수신을 멈추고 현재 작업을 완료하거나 리스를 반환해 다른 워커가 다시 처리하게 한다.
 
-## Connection도 함께 교체된다
+## 연결도 함께 교체된다
 
-Load Balancer target이 healthy여도 내부 service discovery, keep-alive connection과 client DNS cache가 오래된 endpoint를 가리킬 수 있다.
+로드 밸런서 대상이 정상이어도 내부 서비스 디스커버리, 지속 연결(keep-alive)과 클라이언트 DNS 캐시가 오래된 엔드포인트를 가리킬 수 있다.
 
-* connection max lifetime
-* DNS TTL과 cache
-* connection retry
-* target deregistration
-* service registry health
+* 연결 최대 수명
+* DNS TTL과 캐시
+* 연결 재시도
+* 대상 등록 해제
+* 서비스 레지스트리 상태
 
-배포 직후 특정 내부 호출만 timeout이라면 새 task의 readiness와 caller connection 재사용을 함께 확인한다.
+배포 직후 특정 내부 호출만 타임아웃이라면 새 태스크의 준비 상태와 호출자 연결 재사용을 함께 확인한다.
 
-## Health Smoke와 Functional Smoke
+## 상태 스모크와 기능 스모크 테스트
 
-`/health`만 성공하면 process와 기본 dependency는 확인할 수 있지만 service 간 실제 호출은 검증하지 못할 수 있다.
+`/health`만 성공하면 프로세스와 기본 의존성은 확인할 수 있지만 서비스 간 실제 호출은 검증하지 못할 수 있다.
 
 두 종류를 나눈다.
 
 ```text
-Health Smoke
-  -> 모든 replica가 traffic을 받을 준비가 되었는가
+상태 스모크
+  -> 모든 레플리카가 트래픽을 받을 준비가 되었는가
 
-Functional Smoke
-  -> gateway부터 downstream까지 대표 경로가 동작하는가
+기능 스모크 테스트
+  -> 게이트웨이부터 다운스트림까지 대표 경로가 동작하는가
 ```
 
-Functional smoke는 실제 사용자 데이터에 영향을 주지 않는 synthetic fixture를 사용한다. 쓰기가 필요하면 별도 namespace와 cleanup을 포함한다.
+기능 스모크 테스트는 실제 사용자 데이터에 영향을 주지 않는 합성 픽스처를 사용한다. 쓰기가 필요하면 별도 네임스페이스와 정리 절차를 포함한다.
 
-## Continuous Smoke
+## 지속 스모크 테스트
 
-배포 전후 한 번씩 확인하면 짧은 interruption을 놓칠 수 있다. rollout window 동안 일정한 간격으로 smoke를 보내고 결과를 timestamp와 함께 남긴다.
+배포 전후 한 번씩 확인하면 짧은 순간 중단을 놓칠 수 있다. 롤아웃 구간 동안 일정한 간격으로 스모크를 보내고 결과를 타임스탬프와 함께 남긴다.
 
-하지만 health endpoint만 연속 호출하면 업무 route 장애를 놓칠 수 있다. edge health와 내부 의존성을 포함한 synthetic request를 병행한다.
+하지만 상태 확인 엔드포인트만 연속 호출하면 업무 라우트 장애를 놓칠 수 있다. 엣지 상태와 내부 의존성을 포함한 합성 요청을 병행한다.
 
-## Rollback 가능한 Database 변경
+## 롤백 가능한 데이터베이스 변경
 
-application은 이전 version으로 돌아갈 수 있어도 database schema가 호환되지 않으면 rollback이 실패한다.
+애플리케이션은 이전 버전으로 돌아갈 수 있어도 데이터베이스 스키마가 호환되지 않으면 롤백이 실패한다.
 
-expand-and-contract 흐름을 사용한다.
+확장 후 축소(expand-and-contract) 흐름을 사용한다.
 
 ```text
-새 column 또는 table 추가
-  -> 이전·새 application 모두 호환
-  -> data backfill
+새 컬럼 또는 표 추가
+  -> 이전·새 애플리케이션 모두 호환
+  -> 데이터 백필
   -> 새 경로 사용
   -> 이전 경로 사용 중단 확인
-  -> 오래된 schema 제거
+  -> 오래된 스키마 제거
 ```
 
-한 배포에서 column rename과 application 전환을 동시에 수행하지 않는다.
+한 배포에서 컬럼 이름 변경과 애플리케이션 전환을 동시에 수행하지 않는다.
 
 ## 배포 완료 조건
 
-배포 완료는 workflow success 하나가 아니다.
+배포 완료는 워크플로 성공 하나가 아니다.
 
-* 새 revision 식별 가능
-* desired replica 안정
-* 모든 target healthy
-* continuous smoke 성공
-* error와 latency 악화 없음
-* dependency 호출 정상
-* 이전 task 정상 종료
-* rollback artifact 확인
+* 새 리비전 식별 가능
+* 목표 레플리카 안정
+* 모든 대상 정상
+* 지속 스모크 테스트 성공
+* 오류와 지연 시간 악화 없음
+* 의존성 호출 정상
+* 이전 태스크 정상 종료
+* 롤백 아티팩트 확인
 
-완료 조건을 machine-readable check로 만들면 사람이 여러 console을 오가며 판단하는 일을 줄일 수 있다.
+완료 조건을 기계 판독 가능한 검사로 만들면 사람이 여러 콘솔을 오가며 판단하는 일을 줄일 수 있다.
 
 ## 결론을 내려보자
 
-무중단 배포는 replica를 여러 개 두는 것만으로 완성되지 않는다.
+무중단 배포는 레플리카를 여러 개 두는 것만으로 완성되지 않는다.
 
-* process 시작과 readiness를 분리한다.
-* warm-up이 끝난 뒤 traffic을 보낸다.
-* 기존 task는 target에서 제거한 뒤 graceful하게 종료한다.
-* health와 functional smoke를 나눈다.
-* rollout 동안 continuous smoke로 짧은 오류를 찾는다.
-* database 변경도 이전 version과 호환되게 단계화한다.
+* 프로세스 시작과 준비 상태를 분리한다.
+* 워밍업이 끝난 뒤 트래픽을 보낸다.
+* 기존 태스크는 대상에서 제거한 뒤 정상적으로 종료한다.
+* 상태와 기능 스모크 테스트를 나눈다.
+* 롤아웃 동안 지속 스모크 테스트로 짧은 오류를 찾는다.
+* 데이터베이스 변경도 이전 버전과 호환되게 단계화한다.

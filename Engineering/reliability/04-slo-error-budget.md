@@ -1,5 +1,5 @@
 ---
-description: 가용성과 latency를 측정 가능한 SLI로 정의하고 Error Budget으로 운영해보자
+description: 가용성과 지연 시간을 측정 가능한 SLI로 정의하고 오류 예산으로 운영해보자
 ---
 
 # SLA와 SLO를 운영 언어로 바꾸기
@@ -18,45 +18,45 @@ SLO는 일반적으로 SLA보다 엄격하게 잡아 계약 위반 전에 대응
 
 ## 어디에서 관측할 것인가
 
-같은 요청도 client, load balancer와 application에서 결과가 다르게 보일 수 있다.
+같은 요청도 클라이언트, 로드 밸런서와 애플리케이션에서 결과가 다르게 보일 수 있다.
 
 ```text
-Client -> Edge -> Gateway -> Business -> Dependency
+클라이언트 -> 엣지 -> 게이트웨이 -> 비즈니스 -> 의존성
 ```
 
-application이 성공 log를 남겼더라도 응답이 client에 도달하지 않을 수 있다. 반대로 client가 잘못된 요청을 보내 받은 4xx는 서비스 가용성 실패로 보지 않을 수 있다.
+애플리케이션이 성공 로그를 남겼더라도 응답이 클라이언트에 도달하지 않을 수 있다. 반대로 클라이언트가 잘못된 요청을 보내 받은 4xx는 서비스 가용성 실패로 보지 않을 수 있다.
 
 SLI 정의에는 다음을 적는다.
 
 * 관측 지점
-* 대상 route와 요청
-* 성공으로 분류할 status와 business outcome
-* timeout과 무응답 처리
-* 제외할 traffic
-* 측정 window
-* 데이터 source와 결측 처리
+* 대상 라우트와 요청
+* 성공으로 분류할 상태와 비즈니스 결과
+* 타임아웃과 무응답 처리
+* 제외할 트래픽
+* 측정 구간
+* 데이터 소스와 결측 처리
 
-## Availability SLI
+## 가용성 SLI
 
-요청 기반 availability는 다음처럼 표현할 수 있다.
-
-```text
-availability = good events / valid events
-```
-
-여기서 `valid events`를 정의하는 일이 핵심이다.
+요청 기반 가용성은 다음처럼 표현할 수 있다.
 
 ```text
-valid events
-  = total observed requests
-  - explicitly excluded requests
+가용성 = 정상 이벤트 / 유효 이벤트
 ```
 
-`good events`는 HTTP status만으로 정하지 않을 수 있다. HTTP 응답은 성공이지만 body가 업무 실패를 나타내거나 fallback data를 반환할 수 있기 때문이다.
+여기서 `유효 이벤트`를 정의하는 일이 핵심이다.
+
+```text
+유효 이벤트
+  = 관측된 전체 요청
+  - 명시적으로 제외한 요청
+```
+
+`정상 이벤트`는 HTTP 상태 코드만으로 정하지 않을 수 있다. HTTP 응답은 성공이지만 본문이 업무 실패를 나타내거나 폴백 데이터를 반환할 수 있기 때문이다.
 
 ## 제외 조건을 넓게 잡지 않기
 
-외부 시스템 장애, 계획 점검과 비정상 traffic을 모두 제외하면 가용성이 실제 사용자 경험과 멀어진다.
+외부 시스템 장애, 계획 점검과 비정상 트래픽을 모두 제외하면 가용성이 실제 사용자 경험과 멀어진다.
 
 제외 조건은 다음 원칙을 따른다.
 
@@ -67,115 +67,115 @@ valid events
 
 원인 귀속과 사용자 영향을 별도로 기록하면 외부 장애를 숨기지 않으면서 책임 범위를 구분할 수 있다.
 
-## Latency SLI
+## 지연 시간 SLI
 
-평균 latency는 일부 느린 요청을 숨긴다. "유효 요청 중 latency budget 안에 완료된 비율"로 표현할 수 있다.
+평균 지연 시간은 일부 느린 요청을 숨긴다. "유효 요청 중 지연 시간 예산 안에 완료된 비율"로 표현할 수 있다.
 
 ```text
-latency SLI
-  = requests completed within budget
-  / valid requests
+지연 시간 SLI
+  = 예산 안에 완료된 요청
+  / 유효 요청
 ```
 
-route 성격이 다르면 같은 budget을 사용하지 않는다.
+라우트 성격이 다르면 같은 예산을 사용하지 않는다.
 
 * 가벼운 조회
-* 인증과 session
-* database write
+* 인증과 세션
+* 데이터베이스 쓰기
 * 외부 API를 포함한 작업
 * 비동기 작업 접수
 
-비동기 API는 전체 작업 완료 시간과 접수 API latency를 분리한다.
+비동기 API는 전체 작업 완료 시간과 접수 API 지연 시간을 분리한다.
 
-## Error Budget
+## 오류 예산
 
-Error Budget은 목표에서 허용한 실패 여유다.
+오류 예산은 목표에서 허용한 실패 여유다.
 
 ```text
-error budget = valid events - required good events
+오류 예산 = 유효 이벤트 - 목표 정상 이벤트
 ```
 
 또는 기간 비율로 표현할 수 있다.
 
 ```text
-allowed failure ratio = 1 - SLO target
+허용 실패 비율 = 1 - SLO 목표
 ```
 
-Error Budget은 장애를 허용한다는 뜻이 아니다. 신뢰성과 변경 속도 사이의 결정을 같은 언어로 만들기 위한 도구다.
+오류 예산은 장애를 허용한다는 뜻이 아니다. 신뢰성과 변경 속도 사이의 결정을 같은 언어로 만들기 위한 도구다.
 
-* budget이 충분하면 위험을 통제한 변경을 진행한다.
-* 빠르게 소진되면 reliability 작업을 우선한다.
-* budget이 소진되면 고위험 release를 제한한다.
-* 반복 원인을 제거할 action item을 추적한다.
+* 예산이 충분하면 위험을 통제한 변경을 진행한다.
+* 빠르게 소진되면 신뢰성 작업을 우선한다.
+* 예산이 소진되면 고위험 릴리스를 제한한다.
+* 반복 원인을 제거할 후속 조치를 추적한다.
 
-## Burn Rate
+## 소진율
 
-Burn Rate는 현재 속도로 Error Budget을 얼마나 빠르게 쓰는지 나타낸다.
+소진율은 현재 속도로 오류 예산을 얼마나 빠르게 쓰는지 나타낸다.
 
 ```text
-burn rate
-  = observed failure ratio
-  / allowed failure ratio
+소진율
+  = 관측 실패 비율
+  / 허용 실패 비율
 ```
 
-짧은 window의 높은 burn rate는 급격한 장애를 빠르게 찾고, 긴 window는 천천히 누적되는 문제를 찾는다. 두 window를 함께 사용하면 순간 noise와 지속 장애를 구분할 수 있다.
+짧은 구간의 높은 소진율은 급격한 장애를 빠르게 찾고, 긴 구간은 천천히 누적되는 문제를 찾는다. 두 구간을 함께 사용하면 순간 잡음과 지속 장애를 구분할 수 있다.
 
-## SLO Data Source
+## SLO 데이터 소스
 
-가능하면 사용자가 보는 경계에 가까운 metric을 1차 SLI로 사용한다.
+가능하면 사용자가 보는 경계에 가까운 지표를 1차 SLI로 사용한다.
 
-* edge 또는 load balancer request metric
-* gateway access event
-* client telemetry
-* synthetic monitoring
+* 엣지 또는 로드 밸런서 요청 지표
+* 게이트웨이 접근 이벤트
+* 클라이언트 텔레메트리
+* 합성 모니터링
 
-application, JVM와 database metric은 원인 분석에 사용한다. 원인 metric을 사용자 영향 SLI로 대신하면 실제 실패를 놓칠 수 있다.
+애플리케이션, JVM과 데이터베이스 지표는 원인 분석에 사용한다. 원인 지표를 사용자 영향 SLI로 대신하면 실제 실패를 놓칠 수 있다.
 
-데이터 source 사이의 차이도 정기적으로 대조한다.
+데이터 소스 사이의 차이도 정기적으로 대조한다.
 
 ```text
-edge request count
-  vs gateway access event
-  vs application request metric
+엣지 요청 개수
+  와 게이트웨이 접근 이벤트
+  와 애플리케이션 요청 지표
 ```
 
-차이가 크면 logging loss, sampling, retry와 route 누락을 확인한다.
+차이가 크면 로그 유실, 샘플링, 재시도와 라우트 누락을 확인한다.
 
-## 월간 Report에는 무엇을 넣을까?
+## 월간 보고서에는 무엇을 넣을까?
 
-Report는 목표 달성 여부만 보여주는 표가 아니다.
+보고서는 목표 달성 여부만 보여주는 표가 아니다.
 
-* SLI와 SLO 정의 version
-* valid, good와 excluded event
-* availability와 latency 결과
-* Error Budget 소비
-* 주요 incident와 사용자 영향
+* SLI와 SLO 정의 버전
+* 유효, 정상과 제외 이벤트
+* 가용성과 지연 시간 결과
+* 오류 예산 소비
+* 주요 장애와 사용자 영향
 * 제외 항목과 근거
-* 데이터 품질 이슈
-* 다음 기간 action item
+* 데이터 품질 문제
+* 다음 기간 후속 조치
 
-정의가 바뀌면 이전 기간과 직접 비교할 수 있는지 명시한다. 계산 SQL이나 query도 version으로 관리한다.
+정의가 바뀌면 이전 기간과 직접 비교할 수 있는지 명시한다. 계산 SQL이나 쿼리도 버전으로 관리한다.
 
 ## SLO가 나쁜 목표가 되는 경우
 
 다음 SLO는 행동을 잘못 유도할 수 있다.
 
-* 측정하기 쉬운 metric만 선택한다.
+* 측정하기 쉬운 지표만 선택한다.
 * 모든 API를 하나의 평균으로 묶는다.
-* fallback을 성공으로 집계한다.
+* 폴백을 성공으로 집계한다.
 * 제외 범위가 너무 넓다.
 * 목표를 달성해도 사용자가 문제를 겪는다.
-* budget 소진이 release 의사결정과 연결되지 않는다.
+* 예산 소진이 릴리스 의사결정과 연결되지 않는다.
 
-SLO는 dashboard 장식이 아니라 운영 판단 규칙이어야 한다.
+SLO는 대시보드 장식이 아니라 운영 판단 규칙이어야 한다.
 
 ## 결론을 내려보자
 
 신뢰성 목표는 숫자를 정하는 것보다 측정 계약을 만드는 일이 먼저다.
 
-* SLI의 관측 경계와 valid event를 명확히 한다.
-* HTTP 성공과 business 성공을 구분한다.
-* availability와 latency를 요청 기반으로 정의한다.
+* SLI의 관측 경계와 유효 이벤트를 명확히 한다.
+* HTTP 성공과 비즈니스 성공을 구분한다.
+* 가용성과 지연 시간을 요청 기반으로 정의한다.
 * 제외 조건과 원인 귀속을 투명하게 관리한다.
-* Error Budget과 Burn Rate를 release 판단에 연결한다.
-* 계산 방식과 데이터 source를 version으로 보존한다.
+* 오류 예산과 소진율을 릴리스 판단에 연결한다.
+* 계산 방식과 데이터 소스를 버전으로 보존한다.
