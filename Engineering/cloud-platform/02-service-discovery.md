@@ -1,49 +1,49 @@
 ---
-description: DNS resolution과 실제 연결 성공을 분리해 Service Discovery 문제를 진단해보자
+description: DNS 해석과 실제 연결 성공을 분리해 서비스 디스커버리 문제를 진단해보자
 ---
 
 # DNS가 되는데 요청은 왜 실패할까?
 
-## Service Discovery의 역할
+## 서비스 디스커버리의 역할
 
-분산 환경에서 task의 IP는 배포와 장애 복구에 따라 바뀐다. 호출자가 IP를 직접 저장하지 않고 논리적인 service name으로 endpoint를 찾게 하는 것이 service discovery다.
+분산 환경에서 태스크의 IP는 배포와 장애 복구에 따라 바뀐다. 호출자가 IP를 직접 저장하지 않고 논리적인 서비스 이름으로 엔드포인트를 찾게 하는 것이 서비스 디스커버리다.
 
-ECS Service Discovery는 AWS Cloud Map과 private DNS namespace를 사용해 task endpoint를 등록할 수 있다.
+ECS 서비스 디스커버리는 AWS Cloud Map과 프라이빗 DNS 네임스페이스를 사용해 태스크 엔드포인트를 등록할 수 있다.
 
 ```text
-integration.service.local
-  -> private DNS
-  -> running task endpoint
+연동.서비스.로컬
+  -> 프라이빗 DNS
+  -> 실행 중 태스크 엔드포인트
 ```
 
-DNS 이름이 resolve된다는 사실은 endpoint를 찾았다는 뜻이다. 실제 요청이 성공한다는 뜻은 아니다.
+DNS 이름이 해석된다는 사실은 엔드포인트를 찾았다는 뜻이다. 실제 요청이 성공한다는 뜻은 아니다.
 
 ## 연결은 여러 단계를 지난다
 
 ```mermaid
 flowchart LR
-    App["Caller"] --> DNS["DNS Resolution"]
-    DNS --> Route["Route"]
-    Route --> SG["Security Group"]
-    SG --> Port["Listening Port"]
-    Port --> AppHealth["Application"]
+    App["호출자"] --> DNS["DNS 해석"]
+    DNS --> Route["라우트"]
+    Route --> SG["보안 그룹"]
+    SG --> Port["수신 포트"]
+    Port --> AppHealth["애플리케이션"]
 ```
 
 각 단계는 다른 증상을 만든다.
 
 | 증상 | 먼저 볼 계층 |
 | --- | --- |
-| 이름을 찾을 수 없음 | namespace, DNS, resolver, record |
-| IP는 나오지만 connect timeout | route, security group, NACL |
-| connection refused | 잘못된 port, process 미기동 |
-| 연결 후 read timeout | application, downstream, timeout budget |
-| HTTP error response | 인증, route, domain logic |
+| 이름을 찾을 수 없음 | 네임스페이스, DNS, 리졸버, 레코드 |
+| IP는 나오지만 연결 타임아웃 | 라우트, 보안 그룹, NACL |
+| 연결 거부 | 잘못된 포트, 프로세스 미기동 |
+| 연결 후 읽기 타임아웃 | 애플리케이션, 다운스트림, 타임아웃 예산 |
+| HTTP 오류 응답 | 인증, 라우트, 도메인 로직 |
 
 `curl`이 멈춘다는 표현만으로는 계층을 구분하기 어렵다. DNS, TCP와 HTTP를 따로 검사해야 한다.
 
 ## DNS부터 확인하기
 
-같은 VPC 또는 연결된 network 안에서 조회한다.
+같은 VPC 또는 연결된 네트워크 안에서 조회한다.
 
 ```bash
 getent hosts integration.service.local
@@ -52,88 +52,88 @@ dig integration.service.local
 
 확인할 내용은 다음과 같다.
 
-* 기대한 private namespace를 조회하는가
-* 현재 실행 중인 task endpoint가 반환되는가
-* A record와 SRV record 중 어떤 형태인가
-* DNS cache와 TTL이 변경을 늦추고 있지 않은가
-* caller가 사용하는 resolver가 private hosted zone을 볼 수 있는가
+* 기대한 프라이빗 네임스페이스를 조회하는가
+* 현재 실행 중인 태스크 엔드포인트가 반환되는가
+* A 레코드와 SRV 레코드 중 어떤 형태인가
+* DNS 캐시와 TTL이 변경을 늦추고 있지 않은가
+* 호출자가 사용하는 리졸버가 프라이빗 호스팅 영역을 볼 수 있는가
 
-로컬 노트북에서 private DNS를 조회할 수 없다고 해서 service discovery가 고장 난 것은 아니다. VPC resolver에 접근 가능한 실행 환경에서 확인해야 한다.
+로컬 노트북에서 프라이빗 DNS를 조회할 수 없다고 해서 서비스 디스커버리가 고장 난 것은 아니다. VPC 리졸버에 접근 가능한 실행 환경에서 확인해야 한다.
 
 ## TCP 연결을 분리해 확인하기
 
-DNS가 정상이라면 application path보다 port 연결부터 확인한다.
+DNS가 정상이라면 애플리케이션 경로보다 포트 연결부터 확인한다.
 
 ```bash
 nc -vz integration.service.local service-port
 curl --connect-timeout timeout-value http://integration.service.local:service-port/health
 ```
 
-connect timeout은 packet이 목적지까지 도달하지 못하거나 응답이 돌아오지 않는 상황에 가깝다. security group inbound source와 port, subnet route, NACL을 확인한다.
+연결 타임아웃은 패킷이 목적지까지 도달하지 못하거나 응답이 돌아오지 않는 상황에 가깝다. 보안 그룹 인바운드 소스와 포트, 서브넷 라우트, NACL을 확인한다.
 
-connection refused는 endpoint까지 도달했지만 해당 port를 듣는 process가 없을 가능성이 크다. container port, application bind address와 task definition port mapping을 확인한다.
+연결 거부는 엔드포인트까지 도달했지만 해당 포트를 듣는 프로세스가 없을 가능성이 크다. 컨테이너 포트, 애플리케이션 바인딩 주소와 태스크 정의 포트 매핑을 확인한다.
 
-## Security Group은 양쪽에서 읽기
+## 보안 그룹은 양쪽에서 읽기
 
-Security Group은 stateful이므로 허용된 outbound 요청의 return traffic은 자동으로 허용된다. 하지만 최초 연결에는 source의 outbound와 destination의 inbound가 모두 맞아야 한다.
-
-```text
-Caller task security group
-  outbound -> Destination port
-
-Destination task security group
-  inbound <- Caller security group
-```
-
-IP CIDR보다 source security group을 참조하면 task IP가 바뀌어도 정책을 유지하기 쉽다. 단, 서로 다른 VPC나 network 연결 방식에 따라 security group reference 지원 조건을 확인해야 한다.
-
-## Health와 DNS 등록의 관계
-
-Service Discovery record가 있다는 이유만으로 application이 준비되었다고 단정할 수 없다. container health와 ECS task state를 기반으로 Cloud Map health가 갱신되도록 구성하고, application이 traffic을 받을 수 있는 시점을 health check에 반영한다.
-
-DNS cache 때문에 deregister된 endpoint가 잠시 남을 수 있다. client는 하나의 IP에 영구적으로 연결하지 않고 connection 재생성과 실패 처리를 고려해야 한다.
-
-## Load Balancer와 Service Discovery의 차이
-
-Service Discovery는 endpoint를 찾는다. Load Balancer는 요청을 받아 healthy target으로 분배한다.
+보안 그룹은 상태 저장 방식이므로 허용된 아웃바운드 요청의 응답 트래픽은 자동으로 허용된다. 하지만 최초 연결에는 소스의 아웃바운드와 대상지의 인바운드가 모두 맞아야 한다.
 
 ```text
-Service Discovery
-  caller -> task endpoint 직접 연결
+호출자 태스크 보안 그룹
+  아웃바운드 -> 대상지 포트
 
-Load Balancer
-  caller -> load balancer -> healthy target
+대상지 태스크 보안 그룹
+  인바운드 <- 호출자 보안 그룹
 ```
 
-내부 호출에 DNS discovery를 사용하면 중간 load balancer 비용과 hop을 줄일 수 있지만, client-side timeout, retry와 endpoint 변화에 대한 책임이 커진다. L7 routing, 인증서 종료와 중앙 health 분배가 필요하면 internal load balancer나 service mesh를 검토할 수 있다.
+IP CIDR보다 소스 보안 그룹을 참조하면 태스크 IP가 바뀌어도 정책을 유지하기 쉽다. 단, 서로 다른 VPC나 네트워크 연결 방식에 따라 보안 그룹 참조 지원 조건을 확인해야 한다.
+
+## 상태와 DNS 등록의 관계
+
+서비스 디스커버리 레코드가 있다는 이유만으로 애플리케이션이 준비되었다고 단정할 수 없다. 컨테이너 상태와 ECS 태스크 상태를 기반으로 Cloud Map 상태가 갱신되도록 구성하고, 애플리케이션이 트래픽을 받을 수 있는 시점을 헬스 체크에 반영한다.
+
+DNS 캐시 때문에 등록 해제된 엔드포인트가 잠시 남을 수 있다. 클라이언트는 하나의 IP에 영구적으로 연결하지 않고 연결 재생성과 실패 처리를 고려해야 한다.
+
+## 로드 밸런서와 서비스 디스커버리의 차이
+
+서비스 디스커버리는 엔드포인트를 찾는다. 로드 밸런서는 요청을 받아 정상 대상으로 분배한다.
+
+```text
+서비스 디스커버리
+  호출자 -> 태스크 엔드포인트 직접 연결
+
+로드 밸런서
+  호출자 -> 로드 밸런서 -> 정상 대상
+```
+
+내부 호출에 DNS 디스커버리를 사용하면 중간 로드 밸런서 비용과 경유 구간을 줄일 수 있지만, 클라이언트 측 타임아웃, 재시도와 엔드포인트 변화에 대한 책임이 커진다. L7 라우팅, 인증서 종료와 중앙 상태 분배가 필요하면 내부 로드 밸런서나 서비스 메시를 검토할 수 있다.
 
 ## 진단 순서를 고정하자
 
 문제가 발생할 때 다음 순서로 좁힌다.
 
 ```text
-record 존재
-  -> 현재 task endpoint와 일치
-  -> network route
-  -> security group / NACL
-  -> port listening
-  -> health endpoint
-  -> application route와 인증
-  -> downstream dependency
+레코드 존재
+  -> 현재 태스크 엔드포인트와 일치
+  -> 네트워크 라우트
+  -> 보안 그룹 / NACL
+  -> 포트 수신
+  -> 상태 확인 엔드포인트
+  -> 애플리케이션 라우트와 인증
+  -> 다운스트림 의존성
 ```
 
-처음부터 application log만 보면 connect 이전에 막힌 문제를 찾을 수 없다. 반대로 DNS 조회 성공만 보고 network가 정상이라고 판단해서도 안 된다.
+처음부터 애플리케이션 로그만 보면 연결 이전에 막힌 문제를 찾을 수 없다. 반대로 DNS 조회 성공만 보고 네트워크가 정상이라고 판단해서도 안 된다.
 
 ## 결론을 내려보자
 
-Service Discovery 장애는 DNS 문제로만 볼 수 없다.
+서비스 디스커버리 장애는 DNS 문제로만 볼 수 없다.
 
-* DNS는 endpoint 발견만 담당한다.
-* TCP 연결은 route와 접근 제어를 통과해야 한다.
-* HTTP 응답은 application 준비와 인증에 달려 있다.
-* health와 DNS cache 사이에는 시간 차가 있을 수 있다.
-* 진단은 DNS, L3/L4, application 순서로 분리한다.
+* DNS는 엔드포인트 발견만 담당한다.
+* TCP 연결은 라우트와 접근 제어를 통과해야 한다.
+* HTTP 응답은 애플리케이션 준비와 인증에 달려 있다.
+* 상태와 DNS 캐시 사이에는 시간 차가 있을 수 있다.
+* 진단은 DNS, L3/L4, 애플리케이션 순서로 분리한다.
 
 ### 참고
 
-* [Amazon ECS Service Discovery](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html)
+* [Amazon ECS 서비스 디스커버리](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html)

@@ -6,157 +6,157 @@ description: 기능 목록이 아니라 운영 제어 지점과 조직의 복잡
 
 ## Kubernetes가 필요하다는 말은 무엇일까?
 
-ECS와 Kubernetes 모두 container를 배포하고 확장할 수 있다. "Kubernetes가 더 강력하다"는 문장만으로 전환 비용을 정당화할 수는 없다.
+ECS와 Kubernetes 모두 컨테이너를 배포하고 확장할 수 있다. "Kubernetes가 더 강력하다"는 문장만으로 전환 비용을 정당화할 수는 없다.
 
 비교해야 할 것은 기능의 유무보다 **운영 제어 지점이 어디에 모이는가**다.
 
 ```text
 ECS 중심 운영
-  ECS Service
-  + Task Definition
-  + ASG / Capacity Provider
-  + ALB / Target Group
+  ECS 서비스
+  + 태스크 정의
+  + Auto Scaling 그룹 / 용량 공급자
+  + ALB / 대상 그룹
   + CloudWatch
-  + deployment workflow와 script
+  + 배포 워크플로와 스크립트
 
 Kubernetes 중심 운영
   Deployment / StatefulSet
-  + Service / Ingress
-  + Probe / PDB
+  + 서비스 / Ingress
+  + 프로브 / PDB
   + HPA
-  + node autoscaler
-  + controller와 addon
+  + 노드 자동 확장기
+  + 컨트롤러와 애드온
 ```
 
-ECS는 AWS resource의 조합으로 운영한다. Kubernetes는 workload resource와 controller 중심으로 운영한다. 어느 쪽이 단순한지는 workload와 팀의 요구에 따라 달라진다.
+ECS는 AWS 리소스의 조합으로 운영한다. Kubernetes는 워크로드 리소스와 컨트롤러 중심으로 운영한다. 어느 쪽이 단순한지는 워크로드와 팀의 요구에 따라 달라진다.
 
-## Imperative Orchestration과 Reconciliation
+## 명령형 오케스트레이션과 조정
 
-workflow와 shell script는 실행 시점에 상태를 조회하고 순서대로 변경한다.
+워크플로와 셸 스크립트는 실행 시점에 상태를 조회하고 순서대로 변경한다.
 
 ```text
-describe
+상태 조회
   -> 조건 판단
-  -> update
-  -> wait
-  -> smoke
+  -> 갱신
+  -> 대기
+  -> 스모크
 ```
 
-Kubernetes controller는 desired state와 actual state를 반복 비교해 차이를 줄인다.
+Kubernetes 컨트롤러는 목표 상태와 실제 상태를 반복 비교해 차이를 줄인다.
 
 ```text
-Desired State
-  <-> Controller Reconciliation
-  <-> Actual State
+목표 상태
+  <-> 컨트롤러 조정
+  <-> 실제 상태
 ```
 
-script가 나쁘고 controller가 항상 좋은 것은 아니다. 단발성 migration과 복잡한 외부 조율은 script나 workflow가 더 명확할 수 있다. 반복되는 workload 상태 유지가 script에 계속 쌓일 때 controller model의 가치가 커진다.
+스크립트가 나쁘고 컨트롤러가 항상 좋은 것은 아니다. 단발성 마이그레이션과 복잡한 외부 조율은 스크립트나 워크플로가 더 명확할 수 있다. 반복되는 워크로드 상태 유지가 스크립트에 계속 쌓일 때 컨트롤러 모델의 가치가 커진다.
 
 ## 전환 신호
 
 다음 요구가 여러 서비스에서 반복되면 Kubernetes를 검토할 수 있다.
 
-* 서비스마다 다른 rollout과 probe 정책
-* workload별 독립적인 resource와 autoscaling
-* node pool과 workload placement 분리
-* 선언적인 secret과 configuration 배포
-* namespace 기반 격리와 quota
-* 공통 sidecar, policy와 admission control
-* GitOps 기반 drift 감지
-* batch, cron과 long-running worker의 통합 운영
-* 여러 환경의 동일한 workload contract
+* 서비스마다 다른 롤아웃과 프로브 정책
+* 워크로드별 독립적인 리소스와 자동 확장
+* 노드 풀과 워크로드 배치 분리
+* 선언적인 시크릿과 설정 배포
+* 네임스페이스 기반 격리와 할당량
+* 공통 사이드카, 정책과 수락 제어
+* GitOps 기반 드리프트 감지
+* 배치, 예약 작업과 장기 실행 워커의 통합 운영
+* 여러 환경의 동일한 워크로드 계약
 
-한두 서비스의 단순 web workload라면 ECS가 더 적은 운영 표면을 제공할 수 있다.
+한두 서비스의 단순 웹 워크로드라면 ECS가 더 적은 운영 표면을 제공할 수 있다.
 
-## ECS에서 이미 작은 Platform을 만들고 있는가
+## ECS에서 이미 작은 플랫폼을 만들고 있는가
 
-다음 로직을 service별 script가 반복해서 구현하고 있다면 자체 control plane이 자라고 있다는 신호다.
+다음 로직을 서비스별 스크립트가 반복해서 구현하고 있다면 자체 컨트롤 플레인이 자라고 있다는 신호다.
 
-* image digest 조회
-* task definition 복제와 revision 등록
-* service stable 대기
-* health와 smoke 검사
-* 실패 시 rollback
-* capacity와 placement 확인
-* config 변경 후 강제 rollout
-* traffic switch
+* 이미지 다이제스트 조회
+* 태스크 정의 복제와 리비전 등록
+* 서비스 안정 대기
+* 상태와 스모크 검사
+* 실패 시 롤백
+* 용량과 배치 확인
+* 설정 변경 후 강제 롤아웃
+* 트래픽 전환
 
-Kubernetes로 옮긴다고 이 로직이 사라지는 것은 아니다. 반복되는 부분이 Deployment, Probe, Service, HPA와 controller의 표준 동작으로 이동한다.
+Kubernetes로 옮긴다고 이 로직이 사라지는 것은 아니다. 반복되는 부분이 Deployment, 프로브, 서비스, HPA와 컨트롤러의 표준 동작으로 이동한다.
 
 ## EKS가 새로 가져오는 복잡도
 
 전환은 복잡도의 제거가 아니라 교환이다.
 
-* cluster version과 upgrade
-* node group과 AMI lifecycle
-* VPC CNI와 Pod IP
+* 클러스터 버전과 업그레이드
+* 노드 그룹과 AMI 생명주기
+* VPC CNI와 파드 IP
 * CoreDNS
-* ingress 또는 AWS Load Balancer Controller
-* CSI driver
-* secret integration
-* metrics와 logging addon
-* RBAC와 service account IAM
-* admission policy
+* Ingress 또는 AWS Load Balancer Controller
+* CSI 드라이버
+* 시크릿 연동
+* 지표와 로깅 애드온
+* RBAC와 서비스 계정의 IAM 연동
+* 어드미션 정책
 
-이 구성 요소의 owner와 upgrade 절차가 없다면 ECS보다 더 어려운 시스템이 될 수 있다.
+이 구성 요소의 소유자와 업그레이드 절차가 없다면 ECS보다 더 어려운 시스템이 될 수 있다.
 
 ## 비용을 어떻게 비교할까?
 
-control plane 요금과 EC2 비용만 비교해서는 부족하다.
+컨트롤 플레인 요금과 EC2 비용만 비교해서는 부족하다.
 
 * 운영 인력과 학습 비용
-* addon upgrade와 장애 대응
-* resource packing 효율
-* deployment 실패와 복구 시간
+* 애드온 업그레이드와 장애 대응
+* 리소스 집적 효율
+* 배포 실패와 복구 시간
 * 환경 복제 시간
-* platform script 유지보수
-* 보안과 policy 일관성
+* 플랫폼 스크립트 유지보수
+* 보안과 정책 일관성
 
 현재 불편이 실제 비용인지, 새로운 도구를 배우고 싶은 욕구인지 구분한다.
 
-## Workload 특성별 판단
+## 워크로드 특성별 판단
 
 | 특성 | ECS가 자연스러운 경우 | Kubernetes 가치가 커지는 경우 |
 | --- | --- | --- |
 | 서비스 수 | 적고 변화가 느림 | 많고 독립 변경이 잦음 |
-| 배포 | 공통 rolling으로 충분 | workload별 전략과 policy 필요 |
-| 확장 | 단순 CPU·request 기반 | custom metric과 node pool 조합 |
-| 실행 유형 | web service 중심 | web, worker, job, cron 혼합 |
-| 조직 | AWS 운영 중심의 소규모 팀 | 공통 platform을 운영할 owner 존재 |
-| 이식성 | AWS resource 직접 사용이 자연스러움 | workload contract 표준화가 중요 |
+| 배포 | 공통 롤링으로 충분 | 워크로드별 전략과 정책 필요 |
+| 확장 | 단순 CPU·요청 기반 | 사용자 정의 지표와 노드 풀 조합 |
+| 실행 유형 | 웹 서비스 중심 | 웹, 워커, 작업, 예약 작업 혼합 |
+| 조직 | AWS 운영 중심의 소규모 팀 | 공통 플랫폼을 운영할 소유자 존재 |
+| 이식성 | AWS 리소스 직접 사용이 자연스러움 | 워크로드 계약 표준화가 중요 |
 
 표는 결론이 아니라 논의 시작점이다.
 
-## Migration은 Big Bang이 아니어야 한다
+## 마이그레이션은 일괄 전환이 아니어야 한다
 
-기존 service를 한 번에 모두 옮기면 application, network와 platform 문제를 구분하기 어렵다.
+기존 서비스를 한 번에 모두 옮기면 애플리케이션, 네트워크와 플랫폼 문제를 구분하기 어렵다.
 
 단계를 나눈다.
 
 ```text
-cluster와 addon baseline
-  -> stateless service 한 개
-  -> internal discovery와 secret
-  -> ingress와 limited traffic
-  -> smoke와 rollback
-  -> observability
-  -> autoscaling
-  -> 다음 workload
+클러스터와 애드온 기준선
+  -> 무상태 서비스 한 개
+  -> 내부 디스커버리와 시크릿
+  -> Ingress와 제한된 트래픽
+  -> 스모크와 롤백
+  -> 관측
+  -> 자동 확장
+  -> 다음 워크로드
 ```
 
-같은 image와 external contract를 유지해 runtime 차이만 비교한다. 기존 ECS 경로를 rollback target으로 남기고 traffic switch를 독립 단계로 둔다.
+같은 이미지와 외부 계약을 유지해 런타임 차이만 비교한다. 기존 ECS 경로를 롤백 대상으로 남기고 트래픽 전환을 독립 단계로 둔다.
 
 ## 성공 기준
 
-전환의 성공을 "Pod가 Running"으로 정의하지 않는다.
+전환의 성공을 "파드가 실행 중"으로 정의하지 않는다.
 
-* 기존 기능과 API contract 유지
-* rollout과 rollback 검증
-* request, log, metric와 trace 연속성
-* secret과 IAM 최소 권한
-* node failure와 disruption 대응
-* load와 scaling behavior 검증
-* operator runbook과 ownership
+* 기존 기능과 API 계약 유지
+* 롤아웃과 롤백 검증
+* 요청, 로그, 지표와 트레이스 연속성
+* 시크릿과 IAM 최소 권한
+* 노드 실패와 중단 대응
+* 부하와 확장 동작 검증
+* 운영 절차서와 소유권
 * 비용과 운영 제어 지점 비교
 
 ## 결론을 내려보자
@@ -164,12 +164,12 @@ cluster와 addon baseline
 EKS 전환 시점은 서비스 수 하나로 결정되지 않는다.
 
 * 현재 운영 절차가 어디에 분산되어 있는지 본다.
-* 반복되는 imperative script를 controller로 옮길 가치가 있는지 확인한다.
-* Kubernetes가 새로 가져올 addon과 upgrade 책임을 계산한다.
-* workload 다양성, 조직 ownership과 policy 요구를 함께 본다.
-* migration과 traffic switch를 단계적으로 검증한다.
+* 반복되는 명령형 스크립트를 컨트롤러로 옮길 가치가 있는지 확인한다.
+* Kubernetes가 새로 가져올 애드온과 업그레이드 책임을 계산한다.
+* 워크로드 다양성, 조직 소유권과 정책 요구를 함께 본다.
+* 마이그레이션과 트래픽 전환을 단계적으로 검증한다.
 
 ### 참고
 
-* [Kubernetes Workload Management](https://kubernetes.io/docs/concepts/workloads/controllers/)
-* [Kubernetes Controllers](https://kubernetes.io/docs/concepts/architecture/controller/)
+* [Kubernetes 워크로드 관리](https://kubernetes.io/docs/concepts/workloads/controllers/)
+* [Kubernetes 컨트롤러](https://kubernetes.io/docs/concepts/architecture/controller/)
