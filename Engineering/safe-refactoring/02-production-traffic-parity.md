@@ -1,127 +1,127 @@
 ---
-description: 비식별화한 실제 Request Shape를 재현해 Legacy와 New Implementation의 의미적 동등성을 검증해보자
+description: 비식별화한 실제 요청 형태를 재현해 레거시와 신규 구현의 의미적 동등성을 검증해보자
 ---
 
-# Production Traffic으로 동등성 검증하기
+# 운영 트래픽으로 동등성 검증하기
 
-## Test Fixture만으로 충분하지 않은 이유
+## 테스트 픽스처만으로 충분하지 않은 이유
 
-작성자가 예상한 input만 test하면 production에 존재하는 조합을 놓치기 쉽다. optional header, 오래된 client의 payload, 중복 query parameter와 예상하지 못한 null처럼 schema에는 드러나지 않는 behavior가 남아 있을 수 있다.
+작성자가 예상한 입력만 테스트하면 운영에 존재하는 조합을 놓치기 쉽다. 선택 헤더, 오래된 클라이언트의 페이로드, 중복 쿼리 파라미터와 예상하지 못한 null처럼 스키마에는 드러나지 않는 동작이 남아 있을 수 있다.
 
-traffic parity는 실제 request의 **구조와 분포를 안전하게 추출**해 legacy와 new implementation에 같은 input을 주고 observable result를 비교하는 방법이다.
+트래픽 동등성은 실제 요청의 **구조와 분포를 안전하게 추출**해 레거시와 신규 구현에 같은 입력을 주고 관찰 가능한 결과를 비교하는 방법이다.
 
 ```mermaid
 flowchart LR
-    Capture["Sanitized Request Corpus"] --> Replay["Replay Runner"]
-    Replay --> Legacy["Legacy Implementation"]
-    Replay --> New["New Implementation"]
-    Legacy --> Normalize["Semantic Normalizer"]
+    Capture["비식별 요청 코퍼스"] --> Replay["재생 실행기"]
+    Replay --> Legacy["레거시 구현"]
+    Replay --> New["신규 구현"]
+    Legacy --> Normalize["의미적 정규화기"]
     New --> Normalize
-    Normalize --> Diff["Parity Report"]
+    Normalize --> Diff["동등성 보고서"]
 ```
 
-production traffic을 그대로 복사한다는 뜻은 아니다. 수집 단계부터 개인정보, credential과 business identifier를 제거하고 재현에 필요한 shape만 남겨야 한다.
+운영 트래픽을 그대로 복사한다는 뜻은 아니다. 수집 단계부터 개인정보, 자격 증명과 비즈니스 식별자를 제거하고 재현에 필요한 형태만 남겨야 한다.
 
-## 먼저 비교할 Contract를 정한다
+## 먼저 비교할 계약을 정한다
 
-byte equality는 간단하지만 실제 compatibility와 같지 않을 수 있다.
+바이트 일치는 간단하지만 실제 호환성과 같지 않을 수 있다.
 
-* HTTP status와 error category
-* response field의 존재와 type
-* business state
-* collection content와 ordering
-* pagination cursor의 의미
-* outbound call 여부와 payload shape
-* persisted state transition
-* emitted event contract
+* HTTP 상태와 오류 유형
+* 응답 필드의 존재와 타입
+* 비즈니스 상태
+* 컬렉션 콘텐츠와 순서 보장
+* 페이지네이션 커서의 의미
+* 아웃바운드 호출 여부와 페이로드 형태
+* 저장된 상태 전이
+* 발행된 이벤트 계약
 
-JSON field 순서는 의미가 없을 수 있지만 array 순서는 consumer에게 중요할 수 있다. timestamp 문자열은 달라도 같은 business window를 의미할 수 있다. endpoint마다 semantic equality rule을 명시한다.
+JSON 필드 순서는 의미가 없을 수 있지만 배열 순서는 컨슈머에게 중요할 수 있다. 타임스탬프 문자열은 달라도 같은 비즈니스 구간을 의미할 수 있다. 엔드포인트마다 의미적 동등성 규칙을 명시한다.
 
-## Traffic Corpus 수집 원칙
+## 트래픽 코퍼스 수집 원칙
 
-수집기는 application log보다 앞에서 다음 처리를 수행하는 편이 안전하다.
+수집기는 애플리케이션 로그보다 앞에서 다음 처리를 수행하는 편이 안전하다.
 
 ```text
-request observation
-  -> allowlist field selection
-  -> secret and identifier redaction
-  -> body size and content policy
-  -> request shape classification
-  -> encrypted storage
-  -> retention expiration
+요청 관측
+  -> 허용 필드 선택
+  -> 시크릿 및 식별자 제거
+  -> 본문 크기와 콘텐츠 정책
+  -> 요청 형태 분류
+  -> 암호화 저장소
+  -> 보존 기간 만료
 ```
 
-denylist만 사용하면 새 field가 추가될 때 민감 값이 유출될 수 있다. replay에 필요한 field를 allowlist로 선택하고 원본 credential은 test용 value로 대체한다.
+차단 목록만 사용하면 새 필드가 추가될 때 민감 값이 유출될 수 있다. 재생에 필요한 필드를 허용 목록으로 선택하고 원본 자격 증명은 테스트용 값으로 대체한다.
 
-수집 대상과 저장 기간, 접근 권한, 삭제 절차는 code와 같은 수준으로 review한다. payload를 저장하지 않고 schema fingerprint나 parameter combination만 수집하는 방식도 고려한다.
+수집 대상과 저장 기간, 접근 권한, 삭제 절차는 코드와 같은 수준으로 검토한다. 페이로드를 저장하지 않고 스키마 식별값이나 파라미터 조합만 수집하는 방식도 고려한다.
 
 ## 대표성을 어떻게 확보할까?
 
-무작위 request만 모으면 traffic이 많은 happy path에 치우친다. corpus를 shape와 behavior 기준으로 나눈다.
+무작위 요청만 모으면 트래픽이 많은 정상 경로에 치우친다. 코퍼스를 형태와 동작 기준으로 나눈다.
 
-* endpoint와 method
-* client capability와 protocol version
-* success와 error category
-* optional field 조합
-* payload shape
-* dependency outcome
-* cache hit과 miss
-* retry와 duplicate
+* 엔드포인트와 메서드
+* 클라이언트 기능과 프로토콜 버전
+* 성공과 오류 유형
+* 선택 필드 조합
+* 페이로드 형태
+* 의존성 처리 결과
+* 캐시 적중과 미적중
+* 재시도와 중복
 
-각 category에서 대표 input을 보존한다. 실제 빈도는 load model에 사용하고 parity corpus는 드문 contract variation까지 포함하도록 구성한다.
+각 유형에서 대표 입력을 보존한다. 실제 빈도는 부하 모델에 사용하고 동등성 코퍼스는 드문 계약 변형까지 포함하도록 구성한다.
 
 ## 세 가지 실행 방식
 
-### Offline Replay
+### 오프라인 재생
 
-비식별화한 request를 격리된 environment에서 두 구현에 재생한다.
+비식별화한 요청을 격리된 환경에서 두 구현에 재생한다.
 
-장점은 side effect와 부하를 통제하기 쉽다는 점이다. 단점은 production data와 dependency state를 완전히 재현하기 어렵다는 점이다.
+장점은 부수 효과와 부하를 통제하기 쉽다는 점이다. 단점은 운영 데이터와 의존성 상태를 완전히 재현하기 어렵다는 점이다.
 
-### Shadow Traffic
+### 섀도 트래픽
 
-실제 request를 primary와 shadow implementation에 동시에 전달하되 shadow response는 사용자에게 반환하지 않는다.
+실제 요청을 주 구현과 섀도 구현에 동시에 전달하되 섀도 응답은 사용자에게 반환하지 않는다.
 
-production state를 읽을 수 있어 현실성이 높지만, shadow가 write나 외부 호출을 만들지 않도록 강한 격리가 필요하다.
+운영 상태를 읽을 수 있어 현실성이 높지만, 섀도가 쓰기나 외부 호출을 만들지 않도록 강한 격리가 필요하다.
 
-### Synthetic Probe
+### 합성 프로브
 
-정해진 test identity와 data를 사용해 두 경로를 계속 호출한다.
+정해진 테스트 식별자와 데이터를 사용해 두 경로를 계속 호출한다.
 
-안전하고 반복 가능하지만 실제 input 다양성을 대신하지는 못한다. offline replay와 shadow를 보완하는 signal로 사용한다.
+안전하고 반복 가능하지만 실제 입력 다양성을 대신하지는 못한다. 오프라인 재생과 섀도를 보완하는 신호로 사용한다.
 
-## Shadow는 Read-only여야 할까?
+## 섀도는 읽기 전용여야 할까?
 
-동일한 request를 두 번 처리하면 payment, notification, inventory와 message 발행 같은 side effect가 중복될 수 있다. shadow path는 기본적으로 다음 중 하나를 사용한다.
+동일한 요청을 두 번 처리하면 결제, 알림, 재고와 메시지 발행 같은 부수 효과가 중복될 수 있다. 섀도 경로는 기본적으로 다음 중 하나를 사용한다.
 
-* read-only use case만 실행
-* outbound adapter를 recording sink로 교체
-* 별도 database schema에 write
-* transaction을 rollback-only로 실행
-* event producer를 test topic으로 격리
-* idempotency namespace 분리
+* 읽기 전용 유스케이스만 실행
+* 아웃바운드 어댑터를 기록 저장소로 교체
+* 별도 데이터베이스 스키마에 쓰기
+* 트랜잭션을 롤백 전용으로 실행
+* 이벤트 프로듀서를 테스트 토픽으로 격리
+* 멱등성 네임스페이스 분리
 
-단순 header 하나로 shadow mode를 전달하면 깊은 dependency가 이를 무시할 수 있다. side effect boundary 자체를 다른 implementation으로 wiring하는 편이 안전하다.
+단순 헤더 하나로 섀도 모드를 전달하면 깊은 의존성이 이를 무시할 수 있다. 부수 효과 경계 자체를 다른 구현으로 연결하는 편이 안전하다.
 
-## Dependency Response도 같아야 한다
+## 의존성 응답도 같아야 한다
 
-legacy와 new implementation이 서로 다른 시점에 외부 API를 호출하면 dependency state가 달라져 output도 달라질 수 있다.
+레거시와 신규 구현이 서로 다른 시점에 외부 API를 호출하면 의존성 상태가 달라져 출력도 달라질 수 있다.
 
-공정한 비교를 위해 dependency response를 capture해 두 경로에 같은 값으로 공급할 수 있다.
+공정한 비교를 위해 의존성 응답을 수집해 두 경로에 같은 값으로 공급할 수 있다.
 
 ```text
-request fixture
-  + dependency fixture
-  + stable clock
-  + isolated state
-  = comparable execution
+요청 픽스처
+  + 의존성 픽스처
+  + 안정 시계
+  + 격리 상태
+  = 비교 가능한 실행
 ```
 
-외부 호출 순서 자체가 behavior라면 recording adapter가 call graph를 함께 남긴다. 값만 같고 호출 횟수나 retry 방식이 크게 달라지는 문제를 발견할 수 있다.
+외부 호출 순서 자체가 동작이라면 기록 어댑터가 호출 그래프를 함께 남긴다. 값만 같고 호출 횟수나 재시도 방식이 크게 달라지는 문제를 발견할 수 있다.
 
-## Semantic Normalization
+## 의미적 정규화
 
-비교 전에 volatile value를 canonical form으로 바꾼다.
+비교 전에 변동성 값을 표준형으로 바꾼다.
 
 ```json
 {
@@ -132,98 +132,98 @@ request fixture
 }
 ```
 
-normalizer는 endpoint마다 다를 수 있다.
+정규화기는 엔드포인트마다 다를 수 있다.
 
-* object key ordering 정규화
-* identifier와 timestamp placeholder
-* 허용된 numeric tolerance
-* 순서가 무관한 collection 정렬
-* environment-specific URL 치환
-* equivalent error category mapping
+* 객체 키 순서 보장 정규화
+* 식별자와 타임스탬프 자리표시자
+* 허용된 수치 오차
+* 순서가 무관한 컬렉션 정렬
+* 환경별 URL 치환
+* 동등한 오류 유형 매핑
 
-tolerance를 넓게 잡아 모든 diff를 숨기지 않는다. consumer가 구분할 수 있는 차이는 parity report에 남겨야 한다.
+허용 오차를 넓게 잡아 모든 차이를 숨기지 않는다. 컨슈머가 구분할 수 있는 차이는 동등성 보고서에 남겨야 한다.
 
-## Diff를 어떻게 읽을까?
+## 차이를 어떻게 읽을까?
 
-단순 match와 mismatch만 표시하면 원인을 찾기 어렵다. diff를 compatibility 관점으로 분류한다.
+단순 일치와 불일치만 표시하면 원인을 찾기 어렵다. 차이를 호환성 관점으로 분류한다.
 
-| Diff Type | 의미 |
+| 차이 유형 | 의미 |
 | --- | --- |
-| Missing field | consumer가 읽는 field가 사라질 가능성 |
-| Additional field | 보통 compatible하지만 strict parser 확인 필요 |
-| Type change | serialization contract 변경 |
-| Ordering change | UI, signature 또는 pagination 영향 가능 |
-| Error mapping | retry와 fallback behavior 변경 가능 |
-| Side effect change | 중복 처리 또는 누락 가능 |
-| Timing-only | normalization 또는 clock control 검토 |
+| 누락 필드 | 컨슈머가 읽는 필드가 사라질 가능성 |
+| 추가 필드 | 보통 호환하지만 엄격한 파서 확인 필요 |
+| 타입 변경 | 직렬화 계약 변경 |
+| 순서 보장 변경 | UI, 서명 또는 페이지네이션 영향 가능 |
+| 오류 매핑 | 재시도와 폴백 동작 변경 가능 |
+| 부수 효과 변경 | 중복 처리 또는 누락 가능 |
+| 시간 차이만 발생 | 정규화 또는 시계 제어 검토 |
 
-같은 원인의 diff를 fingerprint로 묶으면 반복되는 문제와 새로운 문제를 구분하기 쉽다.
+같은 원인의 차이를 식별값으로 묶으면 반복되는 문제와 새로운 문제를 구분하기 쉽다.
 
-## Stateful Request는 어떻게 재생할까?
+## 상태 의존 요청은 어떻게 재생할까?
 
-request 하나가 독립적이지 않을 수 있다.
-
-```text
-create
-  -> query
-  -> update
-  -> cancel
-```
-
-sequence를 session 단위 fixture로 묶고 각 단계의 state를 함께 준비한다. 순서가 중요한 workflow를 개별 request로 섞으면 존재하지 않는 error를 만들 수 있다.
-
-idempotency와 retry를 검증하려면 같은 logical request를 반복했을 때의 state와 response를 비교한다.
-
-## Parity와 Performance를 분리한다
-
-동일 output은 동일 performance를 보장하지 않는다. 반대로 timeout이 발생한 request를 contract mismatch로만 분류해서도 안 된다.
-
-두 report를 분리한다.
-
-* semantic parity: status, body, side effect와 state
-* execution behavior: latency class, timeout, resource와 dependency call
-
-parity runner 자체가 병목이 되거나 두 구현을 순차 실행해 뒤쪽 경로에 불리한 조건을 만들지 않는지 확인한다.
-
-## 운영 중 비교 Pipeline
+요청 하나가 독립적이지 않을 수 있다.
 
 ```text
-sanitized capture
-  -> schema validation
-  -> replay queue
-  -> isolated dual execution
-  -> normalization
-  -> structured diff
-  -> fingerprint and triage
-  -> accepted contract update or regression fix
+생성
+  -> 조회
+  -> 갱신
+  -> 취소
 ```
 
-raw payload를 일반 log로 남기지 않는다. report에는 재현 가능한 fixture reference와 diff path를 남기고 민감 값은 포함하지 않는다.
+요청 순서를 세션 단위 픽스처로 묶고 각 단계의 상태를 함께 준비한다. 순서가 중요한 워크플로를 개별 요청으로 섞으면 존재하지 않는 오류를 만들 수 있다.
+
+멱등성과 재시도를 검증하려면 같은 논리적 요청을 반복했을 때의 상태와 응답을 비교한다.
+
+## 동등성과 성능을 분리한다
+
+동일 출력은 동일 성능을 보장하지 않는다. 반대로 타임아웃이 발생한 요청을 계약 불일치로만 분류해서도 안 된다.
+
+두 보고서를 분리한다.
+
+* 의미적 동등성: 상태, 본문, 부수 효과와 상태
+* 실행 동작: 지연 시간 클래스, 타임아웃, 리소스와 의존성 호출
+
+동등성 실행기 자체가 병목이 되거나 두 구현을 순차 실행해 뒤쪽 경로에 불리한 조건을 만들지 않는지 확인한다.
+
+## 운영 중 비교 파이프라인
+
+```text
+비식별 수집
+  -> 스키마 검증
+  -> 재생 큐
+  -> 격리된 이중 실행
+  -> 정규화
+  -> 구조화된 차이
+  -> 차이 지문과 분류
+  -> 승인된 계약 갱신 또는 회귀 수정
+```
+
+원본 페이로드를 일반 로그로 남기지 않는다. 보고서에는 재현 가능한 픽스처 참조와 차이 경로를 남기고 민감 값은 포함하지 않는다.
 
 ## 전환 판단
 
-traffic parity는 모든 request가 영원히 byte-for-byte 같아야 한다는 gate가 아니다. 다음 질문에 답할 수 있어야 한다.
+트래픽 동등성은 모든 요청이 영원히 바이트 단위로 같아야 한다는 기준이 아니다. 다음 질문에 답할 수 있어야 한다.
 
-* 주요 contract shape가 모두 실행되었는가?
-* 남은 diff는 의도와 영향이 분류되었는가?
-* error와 retry behavior도 비교했는가?
-* side effect가 격리되고 검증되었는가?
-* 새 input shape를 계속 발견할 수 있는가?
-* rollback에 필요한 routing과 state가 유지되는가?
+* 주요 계약 형태가 모두 실행되었는가?
+* 남은 차이는 의도와 영향이 분류되었는가?
+* 오류와 재시도 동작도 비교했는가?
+* 부수 효과가 격리되고 검증되었는가?
+* 새 입력 형태를 계속 발견할 수 있는가?
+* 롤백에 필요한 라우팅과 상태가 유지되는가?
 
 ## 결론을 내려보자
 
-production traffic parity는 test case 수를 늘리는 작업이 아니다.
+운영 트래픽 동등성은 테스트 사례 수를 늘리는 작업이 아니다.
 
-* 실제 request에서 schema 밖의 variation을 발견한다.
-* 수집 전에 identifier와 credential을 제거한다.
-* byte equality보다 semantic contract를 비교한다.
-* shadow side effect를 adapter 수준에서 격리한다.
-* dependency, clock과 state를 같은 조건으로 통제한다.
-* diff를 compatibility category로 구조화한다.
-* parity와 performance signal을 분리해 판단한다.
+* 실제 요청에서 스키마 밖의 변형을 발견한다.
+* 수집 전에 식별자와 자격 증명을 제거한다.
+* 바이트 일치보다 의미 계약을 비교한다.
+* 섀도 부수 효과를 어댑터 수준에서 격리한다.
+* 의존성, 시계와 상태를 같은 조건으로 통제한다.
+* 차이를 호환성 유형으로 구조화한다.
+* 동등성과 성능 신호를 분리해 판단한다.
 
 ### 참고
 
-* [WireMock Record and Playback](https://wiremock.org/docs/record-playback/)
-* [Pact Contract Testing](https://docs.pact.io/)
+* [WireMock 기록과 재생](https://wiremock.org/docs/record-playback/)
+* [Pact 계약 테스트](https://docs.pact.io/)

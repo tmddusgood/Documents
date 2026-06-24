@@ -1,52 +1,52 @@
 ---
-description: 명세가 불완전한 레거시 코드의 Observable Behavior를 Test Contract로 고정해보자
+description: 명세가 불완전한 레거시 코드의 관찰 가능한 동작을 테스트 계약으로 고정해보자
 ---
 
-# Characterization Test로 현재 동작 고정하기
+# 특성화 테스트로 현재 동작 고정하기
 
 ## 무엇이 올바른 동작인지 모를 때 어떻게 테스트할까?
 
-레거시 시스템에는 문서보다 오래 살아남은 규칙이 있다. 특정 field가 비어 있을 때의 default, error를 변환하는 방식, 정렬 순서와 외부 system 호출 조건이 코드 안에만 남아 있을 수 있다.
+레거시 시스템에는 문서보다 오래 살아남은 규칙이 있다. 특정 필드가 비어 있을 때의 기본값, 오류를 변환하는 방식, 정렬 순서와 외부 시스템 호출 조건이 코드 안에만 남아 있을 수 있다.
 
-이 상태에서 먼저 코드를 정리하면 의도하지 않은 behavior change와 구조 개선을 구분하기 어렵다. characterization test는 바람직한 동작을 새로 정의하기 전에 **현재 관찰되는 동작을 실행 가능한 형태로 기록**한다.
+이 상태에서 먼저 코드를 정리하면 의도하지 않은 동작 변경과 구조 개선을 구분하기 어렵다. 특성화 테스트는 바람직한 동작을 새로 정의하기 전에 **현재 관찰되는 동작을 실행 가능한 형태로 기록**한다.
 
 ```text
-unknown behavior
-  -> representative input
-  -> legacy execution
-  -> observable output capture
-  -> stable normalization
-  -> regression contract
+알 수 없는 동작
+  -> 대표 입력
+  -> 레거시 실행
+  -> 관찰 가능한 출력 수집
+  -> 안정 정규화
+  -> 회귀 계약
 ```
 
-test가 통과한다는 사실은 현재 동작이 이상적이라는 뜻이 아니다. 구조 변경 중 같은 동작을 유지하고 있다는 뜻이다.
+테스트가 통과한다는 사실은 현재 동작이 이상적이라는 뜻이 아니다. 구조 변경 중 같은 동작을 유지하고 있다는 뜻이다.
 
 ## 어디를 관찰할까?
 
-private method를 모두 test하는 것보다 소비자가 의존하는 boundary를 먼저 선택한다.
+프라이빗 메서드를 모두 테스트하는 것보다 소비자가 의존하는 경계를 먼저 선택한다.
 
-* HTTP status, header와 response body
-* application use case의 return value와 domain event
-* database에 남는 state transition
-* message payload와 routing key
-* 외부 API에 전달되는 request contract
-* error type과 retry 가능 여부
+* HTTP 상태, 헤더와 응답 본문
+* 애플리케이션 유스케이스의 반환값과 도메인 이벤트
+* 데이터베이스에 남는 상태 전이
+* 메시지 페이로드와 라우팅 키
+* 외부 API에 전달되는 요청 계약
+* 오류 유형과 재시도 가능 여부
 
-너무 바깥에서만 관찰하면 실패 원인을 찾기 어렵고, 너무 안쪽 구현을 고정하면 refactoring 자유가 사라진다. public contract와 중요한 side effect를 중심으로 시작하고 필요한 경우 좁은 component test를 더한다.
+너무 바깥에서만 관찰하면 실패 원인을 찾기 어렵고, 너무 안쪽 구현을 고정하면 리팩터링 자유가 사라진다. 퍼블릭 계약과 중요한 부수 효과를 중심으로 시작하고 필요한 경우 좁은 컴포넌트 테스트를 더한다.
 
-## 먼저 Dependency를 통제한다
+## 먼저 의존성을 통제한다
 
-같은 input에서 같은 output을 얻으려면 실행 환경의 변동 요소를 교체할 수 있어야 한다.
+같은 입력에서 같은 출력을 얻으려면 실행 환경의 변동 요소를 교체할 수 있어야 한다.
 
-* system clock
-* random value와 identifier generator
-* external HTTP client
-* database와 transaction boundary
-* queue producer
-* filesystem과 environment variable
-* thread scheduling과 timeout
+* 시스템 시계
+* 무작위 값과 식별자 생성기
+* 외부 HTTP 클라이언트
+* 데이터베이스와 트랜잭션 경계
+* 큐 프로듀서
+* 파일 시스템과 환경 변수
+* 스레드 스케줄링과 타임아웃
 
-예를 들어 application code가 `now()`를 직접 호출하면 fixture가 계속 달라진다. `Clock`을 주입하면 시간 자체가 아니라 시간에 따른 규칙을 test할 수 있다.
+예를 들어 애플리케이션 코드가 `now()`를 직접 호출하면 픽스처가 계속 달라진다. `Clock`을 주입하면 시간 자체가 아니라 시간에 따른 규칙을 테스트할 수 있다.
 
 ```kotlin
 @Test
@@ -64,25 +64,25 @@ fun `same request keeps the observable contract`() {
 }
 ```
 
-production code 전체를 dependency injection 구조로 바꾸기 어려우면 가장 가까운 adapter부터 감싼다. 목표는 완벽한 설계가 아니라 deterministic execution을 확보하는 것이다.
+운영 코드 전체를 의존성 주입 구조로 바꾸기 어려우면 가장 가까운 어댑터부터 감싼다. 목표는 완벽한 설계가 아니라 결정론적 실행을 확보하는 것이다.
 
-## Assertion과 Golden Master
+## 검증과 골든 마스터
 
-### 명시적인 Assertion
+### 명시적인 검증
 
-business rule이 알려져 있고 contract가 작으면 field 단위 assertion이 가장 읽기 쉽다.
+비즈니스 규칙이 알려져 있고 계약이 작으면 필드 단위 검증이 가장 읽기 쉽다.
 
 ```text
-status is accepted
-result type is reusable
-external request is not emitted
+상태가 허용됨
+결과 유형을 재사용할 수 있음
+외부 요청이 발생하지 않음
 ```
 
 실패했을 때 어떤 규칙이 달라졌는지 바로 알 수 있다.
 
-### Golden Master
+### 골든 마스터
 
-response가 크거나 규칙이 많이 얽혀 있으면 현재 결과를 fixture로 저장하고 전체를 비교할 수 있다.
+응답이 크거나 규칙이 많이 얽혀 있으면 현재 결과를 픽스처로 저장하고 전체를 비교할 수 있다.
 
 ```json
 {
@@ -96,129 +96,129 @@ response가 크거나 규칙이 많이 얽혀 있으면 현재 결과를 fixture
 }
 ```
 
-golden file은 빠르게 넓은 behavior를 고정하지만 변경 이유를 가릴 수 있다. fixture를 그대로 승인하기 전에 민감 정보와 비결정적 field를 제거하고, 중요한 rule에는 별도 assertion을 둔다.
+골든 파일은 빠르게 넓은 동작을 고정하지만 변경 이유를 가릴 수 있다. 픽스처를 그대로 승인하기 전에 민감 정보와 비결정적 필드를 제거하고, 중요한 규칙에는 별도 검증을 둔다.
 
-## Normalization은 무엇을 지워야 할까?
+## 정규화는 무엇을 지워야 할까?
 
-모든 차이를 무시하면 test가 의미를 잃고, 모든 byte를 비교하면 사소한 변화에 계속 깨진다.
+모든 차이를 무시하면 테스트가 의미를 잃고, 모든 바이트를 비교하면 사소한 변화에 계속 깨진다.
 
-제거하거나 canonical form으로 바꿀 후보는 다음과 같다.
+제거하거나 표준형으로 바꿀 후보는 다음과 같다.
 
-* request마다 달라지는 identifier
-* timestamp와 elapsed time
-* 의미 없는 object field 순서
-* trace와 correlation metadata
-* volatile signature
-* 환경마다 다른 host와 path prefix
+* 요청마다 달라지는 식별자
+* 타임스탬프와 경과 시간
+* 의미 없는 객체 필드 순서
+* 트레이스와 상관관계 메타데이터
+* 변동성 서명
+* 환경마다 다른 호스트와 경로 프리픽스
 
-반대로 status, business state, collection ordering, currency와 error mapping처럼 소비자가 관찰하는 값은 남겨야 한다. normalization rule 자체도 code review 대상이다.
+반대로 상태, 비즈니스 상태, 컬렉션 순서 보장, 통화와 오류 매핑처럼 소비자가 관찰하는 값은 남겨야 한다. 정규화 규칙 자체도 코드 검토 대상이다.
 
 ```text
-raw result
-  -> redact sensitive field
-  -> replace volatile field
-  -> canonical ordering where order is irrelevant
-  -> compare stable contract
+원본 결과
+  -> 민감 필드 제거
+  -> 변동성 필드 치환
+  -> 의미 없는 순서를 표준화
+  -> 안정된 계약과 비교
 ```
 
-## Input Space를 어떻게 고를까?
+## 입력 공간을 어떻게 고를까?
 
-happy path 한 종류만 고정하면 숨어 있는 분기를 놓친다. input을 business dimension으로 분류한다.
+정상 경로 한 종류만 고정하면 숨어 있는 분기를 놓친다. 입력을 비즈니스 차원으로 분류한다.
 
-| Dimension | 살펴볼 Variation |
+| 차원 | 살펴볼 변형 |
 | --- | --- |
 | 존재 여부 | 있음, 없음, 빈 값 |
 | 상태 | 허용, 보류, 종료, 알 수 없음 |
-| boundary | 최소, 최대, 경계 바깥 |
-| dependency | success, timeout, invalid response |
-| collection | 비어 있음, 중복, 순서 변화 |
-| retry | 최초 요청, 중복 요청, 재처리 |
+| 경계 | 최소, 최대, 경계 바깥 |
+| 의존성 | 성공, 타임아웃, 비정상 응답 |
+| 컬렉션 | 비어 있음, 중복, 순서 변화 |
+| 재시도 | 최초 요청, 중복 요청, 재처리 |
 
-branch coverage 수치만 높이는 것보다 실제 contract를 바꾸는 분기를 찾는 편이 중요하다. log, support case, API schema와 caller code를 함께 읽으면 representative input을 찾기 쉽다.
+분기 커버리지 수치만 높이는 것보다 실제 계약을 바꾸는 분기를 찾는 편이 중요하다. 로그, 지원 사례, API 스키마와 호출자 코드를 함께 읽으면 대표 입력을 찾기 쉽다.
 
 ## 외부 연동은 어떻게 고정할까?
 
-test가 실제 외부 API를 호출하면 상대 상태와 network에 따라 결과가 달라진다. client adapter에서 request를 기록하고 준비된 response를 반환한다.
+테스트가 실제 외부 API를 호출하면 상대 상태와 네트워크에 따라 결과가 달라진다. 클라이언트 어댑터에서 요청을 기록하고 준비된 응답을 반환한다.
 
 ```mermaid
 flowchart LR
-    Test["Characterization Test"] --> App["Legacy Application"]
-    App --> Adapter["Client Adapter"]
-    Adapter --> Stub["Recorded Response / Stub"]
-    Adapter --> Capture["Outbound Request Capture"]
+    Test["특성화 테스트"] --> App["레거시 애플리케이션"]
+    App --> Adapter["클라이언트 어댑터"]
+    Adapter --> Stub["기록 응답 / 스텁"]
+    Adapter --> Capture["아웃바운드 요청 수집"]
 ```
 
-inbound response만 stub하면 application이 잘못된 outbound request를 보내도 test가 통과할 수 있다. method, path, header, body와 호출 횟수 중 실제 contract에 해당하는 항목을 함께 검증한다.
+인바운드 응답만 스텁으로 처리하면 애플리케이션이 잘못된 아웃바운드 요청을 보내도 테스트가 통과할 수 있다. 메서드, 경로, 헤더, 본문과 호출 횟수 중 실제 계약에 해당하는 항목을 함께 검증한다.
 
-## Database Behavior
+## 데이터베이스 동작
 
-repository mock만 사용하면 query, transaction과 schema behavior를 놓칠 수 있다. database 의존성이 핵심이면 실제 engine을 격리된 test container에서 실행하는 component test를 둔다.
+저장소 모의 서버만 사용하면 쿼리, 트랜잭션과 스키마 동작을 놓칠 수 있다. 데이터베이스 의존성이 핵심이면 실제 엔진을 격리된 테스트 컨테이너에서 실행하는 컴포넌트 테스트를 둔다.
 
-검증 대상은 단순 row count가 아니다.
+검증 대상은 단순 행 개수가 아니다.
 
-* transaction commit과 rollback
-* unique constraint와 duplicate 처리
-* nullable field와 default
-* optimistic lock
-* query ordering
-* legacy data shape 읽기
+* 트랜잭션 커밋과 롤백
+* 고유 제약과 중복 처리
+* null 허용 필드와 기본값
+* 낙관적 잠금
+* 쿼리 순서 보장
+* 레거시 데이터 형태 읽기
 
-각 test가 독립적인 data set을 사용하고 실행 후 state를 정리할 수 있어야 한다.
+각 테스트가 독립적인 데이터 집합을 사용하고 실행 후 상태를 정리할 수 있어야 한다.
 
-## Error도 Contract다
+## 오류도 계약이다
 
-정상 response만 고정하면 migration 중 error semantics가 달라진다.
+정상 응답만 고정하면 마이그레이션 중 오류 의미가 달라진다.
 
 ```text
-dependency timeout
-  -> internal error classification
-  -> retry decision
-  -> public status and body
-  -> metric and log signal
+의존성 타임아웃
+  -> 내부 오류 분류
+  -> 재시도 결정
+  -> 퍼블릭 상태 및 본문
+  -> 지표 및 로그 신호
 ```
 
-새 구현이 더 자세한 error를 반환하더라도 기존 consumer가 특정 status나 code에 의존한다면 compatibility 판단이 필요하다. error를 숨기라는 뜻이 아니라 변경을 명시적으로 선택하라는 뜻이다.
+새 구현이 더 자세한 오류를 반환하더라도 기존 컨슈머가 특정 상태나 코드에 의존한다면 호환성 판단이 필요하다. 오류를 숨기라는 뜻이 아니라 변경을 명시적으로 선택하라는 뜻이다.
 
-## Test가 실패했을 때의 분류
+## 테스트가 실패했을 때의 분류
 
-refactoring 뒤 diff를 발견하면 snapshot을 바로 갱신하지 않는다.
+리팩터링 뒤 차이를 발견하면 스냅샷을 바로 갱신하지 않는다.
 
-* 의도한 contract change
-* 기존 bug의 수정
-* normalization 부족
-* nondeterministic dependency
-* 실제 regression
-* fixture가 표현하지 못한 environment 차이
+* 의도한 계약 변경
+* 기존 결함의 수정
+* 정규화 부족
+* 비결정적 의존성
+* 실제 회귀
+* 픽스처가 표현하지 못한 환경 차이
 
-의도한 change라면 먼저 새 contract와 migration 영향을 기록한 뒤 fixture를 변경한다. 원인을 모르는 상태에서 승인하면 characterization test가 단순한 output copier가 된다.
+의도한 변경이라면 먼저 새 계약과 마이그레이션 영향을 기록한 뒤 픽스처를 변경한다. 원인을 모르는 상태에서 승인하면 특성화 테스트가 단순한 출력 복사기가 된다.
 
-## Refactoring 순서
+## 리팩터링 순서
 
 ```text
-boundary 선택
-  -> representative fixture
-  -> dependency 통제
-  -> current behavior capture
-  -> test 안정화
+경계 선택
+  -> 대표 픽스처
+  -> 의존성 통제
+  -> 현재 동작 수집
+  -> 테스트 안정화
   -> 작은 구조 변경
-  -> 동일 contract 확인
-  -> 다음 boundary
+  -> 동일 계약 확인
+  -> 다음 경계
 ```
 
-한 번에 넓은 architecture를 바꾸지 않는다. test가 보호하는 범위와 code change 범위를 맞추면 failure localization이 쉬워진다.
+한 번에 넓은 아키텍처를 바꾸지 않는다. 테스트가 보호하는 범위와 코드 변경 범위를 맞추면 실패 위치 파악이 쉬워진다.
 
 ## 결론을 내려보자
 
-characterization test는 레거시를 영원히 보존하기 위한 장치가 아니다.
+특성화 테스트는 레거시를 영원히 보존하기 위한 장치가 아니다.
 
-* 현재 observable behavior를 executable contract로 만든다.
-* 시간, random과 external dependency를 통제한다.
-* public output과 중요한 side effect를 함께 관찰한다.
-* volatile field만 normalization하고 business semantics는 남긴다.
-* 정상, boundary와 error input을 분류한다.
-* behavior change와 structure change를 서로 다른 단계로 다룬다.
+* 현재 관찰 가능한 동작을 실행 가능한 계약으로 만든다.
+* 시간, 무작위 값과 외부 의존성을 통제한다.
+* 퍼블릭 출력과 중요한 부수 효과를 함께 관찰한다.
+* 변동성 필드만 정규화하고 비즈니스 의미는 남긴다.
+* 정상, 경계와 오류 입력을 분류한다.
+* 동작 변경과 구조 변경을 서로 다른 단계로 다룬다.
 
 ### 참고
 
-* [JUnit User Guide](https://junit.org/junit5/docs/current/user-guide/)
-* [Pact Contract Testing](https://docs.pact.io/)
+* [JUnit 사용자 안내서](https://junit.org/junit5/docs/current/user-guide/)
+* [Pact 계약 테스트](https://docs.pact.io/)

@@ -1,225 +1,225 @@
 ---
-description: Routing과 Data Ownership을 분리해 Legacy를 작은 단위로 대체하는 Migration 전략을 살펴보자
+description: 라우팅과 데이터 소유권을 분리해 레거시를 작은 단위로 대체하는 마이그레이션 전략을 살펴보자
 ---
 
-# Strangler Migration으로 점진 전환하기
+# 스트랭글러 마이그레이션으로 점진 전환하기
 
-## Rewrite가 위험한 이유
+## 전면 재작성이 위험한 이유
 
-기존 system을 새로 작성하는 동안 legacy에는 bug fix와 요구 변화가 계속 들어온다. 마지막에 한 번에 전환하면 application logic, data, network와 operation의 차이가 동시에 드러난다.
+기존 시스템을 새로 작성하는 동안 레거시에는 결함 수정과 요구 변화가 계속 들어온다. 마지막에 한 번에 전환하면 애플리케이션 로직, 데이터, 네트워크와 운영의 차이가 동시에 드러난다.
 
-strangler migration은 외부 contract 앞에 routing boundary를 두고 기능 단위를 새 implementation으로 점진 이동한다.
+스트랭글러 마이그레이션은 외부 계약 앞에 라우팅 경계를 두고 기능 단위를 새 구현으로 점진 이동한다.
 
 ```mermaid
 flowchart LR
-    Client["Client"] --> Router["Gateway / Router"]
-    Router --> Legacy["Legacy System"]
-    Router --> New["New System"]
-    Legacy --> Data["Current Data Owner"]
+    Client["클라이언트"] --> Router["게이트웨이 / 라우터"]
+    Router --> Legacy["레거시 시스템"]
+    Router --> New["신규 시스템"]
+    Legacy --> Data["현재 데이터 소유자"]
     New --> Data
 ```
 
-핵심은 두 system을 오래 유지하는 것이 아니라 **작은 전환 단위와 명확한 종료 조건**을 만드는 것이다.
+핵심은 두 시스템을 오래 유지하는 것이 아니라 **작은 전환 단위와 명확한 종료 조건**을 만드는 것이다.
 
-## Migration Unit을 어떻게 고를까?
+## 마이그레이션 단위를 어떻게 고를까?
 
-package나 table 하나보다 사용자 관점의 vertical capability가 적합하다.
+패키지나 표 하나보다 사용자 관점의 기능 단위가 적합하다.
 
-* 독립적으로 routing 가능한 endpoint group
-* 명확한 input과 output contract
-* data ownership을 설명할 수 있는 use case
-* side effect와 dependency가 식별된 workflow
-* rollback 시 영향 범위가 제한된 기능
+* 독립적으로 라우팅 가능한 엔드포인트 그룹
+* 명확한 입력과 출력 계약
+* 데이터 소유권을 설명할 수 있는 유스케이스
+* 부수 효과와 의존성이 식별된 워크플로
+* 롤백 시 영향 범위가 제한된 기능
 
-read path는 write ownership 충돌이 적어 첫 단위로 선택하기 쉽다. 여러 domain을 동시에 갱신하는 workflow는 뒤로 미루거나 더 작은 command로 분해한다.
+읽기 경로는 쓰기 소유권 충돌이 적어 첫 단위로 선택하기 쉽다. 여러 도메인을 동시에 갱신하는 워크플로는 뒤로 미루거나 더 작은 명령으로 분해한다.
 
-## Boundary Map부터 그린다
+## 경계부터 그린다
 
-code dependency만 보면 runtime coupling을 놓친다.
-
-```text
-Inbound
-  API / batch / message
-
-Application
-  use case / validation / policy
-
-Outbound
-  database / cache / external API / event
-
-Operation
-  auth / observability / deployment / rollback
-```
-
-각 migration unit에 대해 current owner, new owner와 compatibility adapter를 표시한다. owner가 둘인 상태를 가능한 짧게 유지한다.
-
-## Routing Boundary
-
-client가 legacy와 new endpoint를 직접 선택하게 만들면 migration detail이 외부 contract로 새어 나온다. gateway, reverse proxy 또는 facade가 안정적인 entry point를 제공한다.
-
-routing key는 예측 가능하고 rollback하기 쉬워야 한다.
-
-* path와 method
-* tenant 또는 account cohort
-* feature flag
-* header capability
-* weighted traffic
-
-business identifier 전체를 routing config에 노출하지 않는다. cohort는 별도 policy layer에서 계산하고 router에는 제한된 decision만 전달한다.
-
-## Compatibility Adapter
-
-새 domain model을 legacy payload에 맞추려고 내부까지 오염시키지 않는다. boundary adapter가 양쪽 표현을 변환한다.
+코드 의존성만 보면 런타임 결합을 놓친다.
 
 ```text
-Legacy Contract
-  -> inbound translator
-  -> New Domain Model
-  -> outbound translator
-  -> Legacy-compatible Response
+인바운드
+  API / 배치 / 메시지
+
+애플리케이션
+  유스케이스 / 검증 / 정책
+
+아웃바운드
+  데이터베이스 / 캐시 / 외부 API / 이벤트
+
+작업
+  인증 / 관측 / 배포 / 롤백
 ```
 
-adapter가 처리할 수 있는 차이는 다음과 같다.
+각 마이그레이션 단위에 대해 현재 소유자, 신규 소유자와 호환성 어댑터를 표시한다. 소유자가 둘인 상태를 가능한 짧게 유지한다.
 
-* field rename과 default
-* enum mapping
-* date와 timezone representation
-* error code mapping
-* pagination contract
-* legacy identifier format
+## 라우팅 경계
 
-business rule을 adapter에 계속 쌓으면 두 번째 legacy가 된다. 변환과 policy를 분리하고 adapter 제거 조건을 기록한다.
+클라이언트가 레거시와 신규 엔드포인트를 직접 선택하게 만들면 마이그레이션 세부 정보가 외부 계약으로 새어 나온다. 게이트웨이, 리버스 프록시 또는 퍼사드가 안정적인 진입점을 제공한다.
 
-## Data Ownership이 가장 어렵다
+라우팅 키는 예측 가능하고 롤백하기 쉬워야 한다.
 
-request routing은 즉시 되돌릴 수 있지만 data write는 그렇지 않을 수 있다. 먼저 source of truth를 하나로 정한다.
+* 경로와 메서드
+* 테넌트 또는 계정 코호트
+* 기능 플래그
+* 헤더 기능
+* 가중치 트래픽
 
-### Legacy가 Write Owner
+비즈니스 식별자 전체를 라우팅 설정에 노출하지 않는다. 코호트는 별도 정책 계층에서 계산하고 라우터에는 제한된 결정만 전달한다.
 
-new system은 legacy API나 replicated read model을 통해 data를 읽는다. migration 초기에 단순하지만 legacy dependency가 남는다.
+## 호환성 어댑터
 
-### New System이 Write Owner
-
-해당 capability의 command를 new system으로 옮기고 legacy가 필요한 projection을 공급받는다. ownership은 명확하지만 downstream compatibility를 준비해야 한다.
-
-### Dual Write
-
-한 request가 두 storage에 write하면 부분 실패와 순서 문제가 생긴다.
+새 도메인 모델을 레거시 페이로드에 맞추려고 내부까지 오염시키지 않는다. 경계 어댑터가 양쪽 표현을 변환한다.
 
 ```text
-new write success
-  + legacy write failure
-  = ambiguous ownership and recovery
+레거시 계약
+  -> 인바운드 변환기
+  -> 신규 도메인 모델
+  -> 아웃바운드 변환기
+  -> 레거시-호환 응답
 ```
 
-가능하면 single writer와 asynchronous replication을 사용한다. dual write가 불가피하면 idempotency, reconciliation, retry와 operator recovery를 먼저 설계한다.
+어댑터가 처리할 수 있는 차이는 다음과 같다.
 
-## Data Synchronization
+* 필드 이름 변경과 기본값
+* 열거형 매핑
+* 날짜와 시간대 표현
+* 오류 코드 매핑
+* 페이지네이션 계약
+* 레거시 식별자 형식
 
-data copy는 한 번의 batch로 끝나지 않을 수 있다.
+비즈니스 규칙을 어댑터에 계속 쌓으면 두 번째 레거시가 된다. 변환과 정책을 분리하고 어댑터 제거 조건을 기록한다.
+
+## 데이터 소유권이 가장 어렵다
+
+요청 라우팅은 즉시 되돌릴 수 있지만 데이터 쓰기는 그렇지 않을 수 있다. 먼저 기준 정보를 하나로 정한다.
+
+### 레거시가 쓰기 소유자
+
+신규 시스템은 레거시 API나 복제된 조회 모델을 통해 데이터를 읽는다. 마이그레이션 초기에 단순하지만 레거시 의존성이 남는다.
+
+### 신규 시스템이 쓰기 소유자
+
+해당 기능의 명령을 신규 시스템으로 옮기고 레거시가 필요한 조회 프로젝션을 공급받는다. 소유권은 명확하지만 다운스트림 호환성을 준비해야 한다.
+
+### 이중 쓰기
+
+한 요청이 두 저장소에 쓰기하면 부분 실패와 순서 문제가 생긴다.
 
 ```text
-initial snapshot
-  -> change capture
-  -> lag observation
-  -> consistency validation
-  -> ownership switch
-  -> residual reconciliation
+신규 쓰기 성공
+  + 레거시 쓰기 실패
+  = 모호한 소유권과 복구
 ```
 
-snapshot과 change event 사이의 gap을 막고 event ordering과 duplicate를 처리한다. schema가 다르면 raw row 복제보다 domain event나 translation pipeline이 ownership을 더 잘 드러낼 수 있다.
+가능하면 단일 작성자와 비동기 복제를 사용한다. 이중 쓰기가 불가피하면 멱등성, 조정, 재시도와 운영자 복구 절차를 먼저 설계한다.
 
-## Event Contract 전환
+## 데이터 동기화
 
-legacy와 new system이 같은 event를 발행하면 consumer가 중복 처리할 수 있다. producer ownership을 하나로 둔다.
-
-* 기존 topic과 schema를 유지하고 producer만 교체
-* 새 event를 발행하고 compatibility bridge가 legacy schema로 변환
-* consumer를 먼저 새 schema로 전환한 뒤 producer 이동
-
-event name은 implementation이 아니라 business fact를 표현한다. consumer contract test와 replay로 schema뿐 아니라 의미를 확인한다.
-
-## 단계별 Traffic 전환
+데이터 복사는 한 번의 배치로 끝나지 않을 수 있다.
 
 ```text
-new path dark launch
-  -> synthetic probe
-  -> shadow comparison
-  -> internal cohort
-  -> limited external cohort
-  -> broader routing
-  -> default route switch
-  -> legacy route removal
+초기 스냅샷
+  -> 변경 수집
+  -> 지연 관측
+  -> 정합성 검증
+  -> 소유권 전환
+  -> 잔여 데이터 조정
 ```
 
-단계는 조직 일정이 아니라 risk boundary다. 각 단계에서 observation window, stop condition과 rollback command가 준비되어야 한다.
+스냅샷과 변경 이벤트 사이의 공백을 막고 이벤트 순서 보장과 중복을 처리한다. 스키마가 다르면 원본 행 복제보다 도메인 이벤트나 변환 파이프라인이 소유권을 더 잘 드러낼 수 있다.
 
-weighted routing은 전체 평균을 보기 쉽지만 특정 data shape가 new path에 도달했는지 보장하지 않는다. capability와 request shape를 기준으로 parity coverage를 함께 본다.
+## 이벤트 계약 전환
 
-## Rollback Contract
+레거시와 신규 시스템이 같은 이벤트를 발행하면 컨슈머가 중복 처리할 수 있다. 프로듀서 소유권을 하나로 둔다.
 
-rollback은 deployment version만 되돌리는 작업이 아니다.
+* 기존 토픽과 스키마를 유지하고 프로듀서만 교체
+* 새 이벤트를 발행하고 호환성 브리지가 레거시 스키마로 변환
+* 컨슈머를 먼저 새 스키마로 전환한 뒤 프로듀서 이동
 
-* routing을 legacy로 복구할 수 있는가?
-* new system이 만든 data를 legacy가 읽을 수 있는가?
-* 이미 발행한 event를 중복 없이 처리할 수 있는가?
-* schema migration이 backward compatible한가?
-* cache와 session state가 양쪽에서 유효한가?
-* config와 secret version이 함께 복구되는가?
+이벤트 이름은 구현이 아니라 비즈니스 사실을 표현한다. 컨슈머 계약 테스트와 재생으로 스키마뿐 아니라 의미를 확인한다.
 
-irreversible write가 시작된 뒤에는 단순 route rollback이 불가능할 수 있다. write ownership switch 전에 forward recovery와 reverse translation을 test한다.
+## 단계별 트래픽 전환
 
-## Observability를 같은 언어로 맞춘다
+```text
+신규 경로 다크 론치
+  -> 합성 프로브
+  -> 섀도 비교
+  -> 내부 코호트
+  -> 제한된 외부 코호트
+  -> 라우팅 범위 확대
+  -> 기본값 라우트 전환
+  -> 레거시 라우트 제거
+```
 
-legacy와 new system의 metric 이름이 완전히 다르면 전환 중 비교가 어렵다. 공통 service contract를 기준으로 signal을 맞춘다.
+단계는 조직 일정이 아니라 위험 경계다. 각 단계에서 관측 구간, 중단 조건과 롤백 명령이 준비되어야 한다.
 
-* request와 error category
-* dependency outcome
-* business state transition
-* queue와 replication lag
-* route decision
-* parity diff fingerprint
+가중치 라우팅은 전체 평균을 보기 쉽지만 특정 데이터 형태가 신규 경로에 도달했는지 보장하지 않는다. 기능과 요청 형태를 기준으로 동등성 범위를 함께 본다.
 
-같은 correlation context를 전달하되 민감한 business identifier를 label로 사용하지 않는다. route가 어느 implementation을 선택했는지 trace와 structured log에서 확인할 수 있어야 한다.
+## 롤백 계약
 
-## Feature Delivery와 Migration을 섞을까?
+롤백은 배포 버전만 되돌리는 작업이 아니다.
 
-새 system에만 새 기능을 추가하면 legacy와 parity 비교가 어려워진다. 반대로 migration이 끝날 때까지 모든 delivery를 멈출 수도 없다.
+* 라우팅을 레거시로 복구할 수 있는가?
+* 신규 시스템이 만든 데이터를 레거시가 읽을 수 있는가?
+* 이미 발행한 이벤트를 중복 없이 처리할 수 있는가?
+* 스키마 마이그레이션이 하위 호환되는가?
+* 캐시와 세션 상태가 양쪽에서 유효한가?
+* 설정과 시크릿 버전이 함께 복구되는가?
 
-change를 세 종류로 분류한다.
+되돌릴 수 없는 쓰기가 시작된 뒤에는 단순 라우트 롤백이 불가능할 수 있다. 쓰기 소유권 전환 전에 전진 복구와 역변환을 테스트한다.
 
-* behavior-preserving migration
-* intentional contract change
-* new capability
+## 관측을 같은 언어로 맞춘다
 
-동일 release에 포함될 수 있더라도 test, flag와 rollout decision은 분리한다. diff가 발견되었을 때 의도한 변화인지 regression인지 판단할 수 있어야 한다.
+레거시와 신규 시스템의 지표 이름이 완전히 다르면 전환 중 비교가 어렵다. 공통 서비스 계약을 기준으로 신호를 맞춘다.
 
-## Legacy 제거 조건
+* 요청과 오류 유형
+* 의존성 처리 결과
+* 비즈니스 상태 전이
+* 큐와 복제 지연
+* 라우팅 결정
+* 동등성 차이 유형
 
-traffic이 더 이상 가지 않는다고 즉시 삭제할 수 있는 것은 아니다.
+같은 상관관계 컨텍스트를 전달하되 민감한 비즈니스 식별자를 레이블로 사용하지 않는다. 라우트가 어느 구현을 선택했는지 트레이스와 구조화 로그에서 확인할 수 있어야 한다.
 
-* inbound route와 scheduled job 제거
-* message consumer와 producer ownership 확인
-* read와 write dependency 제거
-* fallback과 rollback window 종료
-* data retention과 archive 결정
-* dashboard, alert와 runbook 정리
-* credential과 network permission 폐기
-* compatibility adapter 제거
+## 기능 전달과 마이그레이션을 섞을까?
 
-삭제 작업까지 migration backlog에 포함한다. 그렇지 않으면 사용되지 않는 path가 계속 보안과 운영 표면으로 남는다.
+새 시스템에만 새 기능을 추가하면 레거시와 동등성 비교가 어려워진다. 반대로 마이그레이션이 끝날 때까지 모든 전달을 멈출 수도 없다.
+
+변경을 세 종류로 분류한다.
+
+* 동작 보존 마이그레이션
+* 의도된 계약 변경
+* 신규 기능
+
+동일 릴리스에 포함될 수 있더라도 테스트, 플래그와 롤아웃 결정은 분리한다. 차이가 발견되었을 때 의도한 변화인지 회귀인지 판단할 수 있어야 한다.
+
+## 레거시 제거 조건
+
+트래픽이 더 이상 가지 않는다고 즉시 삭제할 수 있는 것은 아니다.
+
+* 인바운드 라우트와 예약 작업 제거
+* 메시지 컨슈머와 프로듀서 소유권 확인
+* 읽기와 쓰기 의존성 제거
+* 폴백과 롤백 구간 종료
+* 데이터 보존과 보관 결정
+* 대시보드, 알림과 운영 절차서 정리
+* 자격 증명과 네트워크 권한 폐기
+* 호환성 어댑터 제거
+
+삭제 작업까지 마이그레이션 백로그에 포함한다. 그렇지 않으면 사용되지 않는 경로가 계속 보안과 운영 표면으로 남는다.
 
 ## 결론을 내려보자
 
-strangler migration은 단순한 proxy pattern이 아니다.
+스트랭글러 마이그레이션은 단순한 프록시 패턴이 아니다.
 
-* vertical capability를 migration unit으로 선택한다.
-* stable entry point 뒤에서 routing을 바꾼다.
-* compatibility adapter로 외부 contract와 새 domain을 분리한다.
-* write owner와 source of truth를 하나로 유지한다.
-* shadow와 parity test로 전환 전 behavior를 비교한다.
-* route rollback뿐 아니라 data와 event rollback을 설계한다.
-* legacy 제거를 완료 조건에 포함한다.
+* 기능 단위를 마이그레이션 단위로 선택한다.
+* 안정적인 진입점 뒤에서 라우팅을 바꾼다.
+* 호환성 어댑터로 외부 계약과 새 도메인을 분리한다.
+* 쓰기 소유자와 기준 정보를 하나로 유지한다.
+* 섀도와 동등성 테스트로 전환 전 동작을 비교한다.
+* 라우트 롤백뿐 아니라 데이터와 이벤트 롤백을 설계한다.
+* 레거시 제거를 완료 조건에 포함한다.
 
 ### 참고
 
