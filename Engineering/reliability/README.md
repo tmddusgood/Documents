@@ -11,7 +11,7 @@ description: 부하를 만들고 관측하며 신뢰성 기준과 자동 제어�
 ## 목차
 
 1. [부하 테스트는 RPS를 올리는 일이 아니다](01-load-test-strategy.md)
-2. [병목은 어느 계층에 있었을까?](02-bottleneck-diagnosis.md)
+2. [병목은 어느 계층에 있을까?](02-bottleneck-diagnosis.md)
 3. [JVM과 Container 지표를 함께 읽기](03-jvm-container-observability.md)
 4. [SLA와 SLO를 운영 언어로 바꾸기](04-slo-error-budget.md)
 5. [JVM Warm-up 구간을 배포에서 격리하기](05-zero-downtime-deployment.md)

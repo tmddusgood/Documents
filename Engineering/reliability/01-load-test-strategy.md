@@ -8,7 +8,7 @@ description: API를 많이 호출하는 테스트에서 실제 workload와 병�
 
 부하 테스트의 결과를 "어디까지 버텼다"로만 남기면 다음 변경에서 재사용하기 어렵다. 같은 endpoint도 사용자 상태와 데이터에 따라 전혀 다른 자원을 사용한다.
 
-예를 들어 인증 요청은 기존 사용자를 조회할 수도 있고 새 사용자를 생성할 수도 있다. URL은 같지만 database read와 write 비율, lock과 외부 호출이 달라진다.
+예를 들어 같은 API도 기존 entity를 조회하거나 새 state를 생성할 수 있다. URL은 같지만 database read와 write 비율, lock과 외부 호출이 달라진다.
 
 테스트 전에 목표를 분리한다.
 
@@ -28,21 +28,20 @@ description: API를 많이 호출하는 테스트에서 실제 workload와 병�
 실제 workload는 endpoint 목록이 아니라 사용자 행동의 조합이다.
 
 ```text
-사용자 진입
+session 시작
   -> 인증
-  -> 기본 조회
-  -> 콘텐츠 조회
+  -> read model 조회
   -> 상태 변경
-  -> 외부 보상 요청
+  -> 외부 dependency 호출
 ```
 
 각 행동에 대해 다음을 정한다.
 
 * 실행 빈도와 순서
-* 기존 사용자와 신규 사용자 비중
+* 기존 state와 신규 state 비중
 * 읽기와 쓰기 비중
 * think time
-* 동일 사용자의 반복 여부
+* 동일 logical key의 반복 여부
 * 외부 API 호출 여부
 * cache hit와 miss 조건
 
@@ -72,7 +71,7 @@ Open Model
 
 * 반복 사용 가능한 read fixture
 * 한 번만 사용할 수 있는 write fixture
-* 고유 key가 필요한 가입·보상 fixture
+* 고유 key가 필요한 command fixture
 * 이미 처리된 idempotency fixture
 * 오류를 만들기 위한 invalid fixture
 

@@ -6,7 +6,7 @@ description: Gateway의 책임을 라우팅과 경계 정책에 한정하고 도
 
 ## Gateway가 비대해지는 이유
 
-Gateway는 모든 외부 요청이 지나는 위치에 있다. 공통 처리를 넣기 쉽기 때문에 인증, 권한, 데이터 변환과 업무 규칙까지 모이기 쉽다. 하지만 공통 진입점이라는 사실이 모든 책임을 가져야 한다는 의미는 아니다.
+Gateway는 모든 외부 요청이 지나는 위치에 있다. 공통 처리를 넣기 쉽기 때문에 인증, 권한, 데이터 변환과 도메인 규칙까지 모이기 쉽다. 하지만 공통 진입점이라는 사실이 모든 책임을 가져야 한다는 의미는 아니다.
 
 Gateway의 기본 책임은 **edge policy**다.
 
@@ -31,7 +31,7 @@ Gateway에서 `Authorization` header가 존재하는지, `Bearer` 형식인지 �
 * 사용자 식별자가 claim이 아니라 subject에 들어간다.
 * token 검증 뒤 데이터베이스에서 사용자 상태를 확인해야 한다.
 
-이런 조건에서 Gateway가 깊은 검증을 수행하면 인증 규칙이 Gateway와 Business에 중복된다.
+이런 조건에서 Gateway가 깊은 검증을 수행하면 인증 규칙이 Gateway와 Domain Service에 중복된다.
 
 ```text
 권장 흐름
@@ -40,7 +40,7 @@ Gateway
   -> Authorization 존재와 기본 형식 확인
   -> 원본 token을 그대로 전달
 
-Business
+Domain Service
   -> signature, issuer, audience, expiration 검증
   -> 사용자 상태와 도메인 권한 확인
   -> Authentication context 구성
@@ -67,11 +67,11 @@ route 규칙은 단순한 URL 매핑이 아니라 외부에 공개된 시스템 
 
 ```yaml
 routes:
-  - id: public-business-api
+  - id: public-domain-api
     path: /api/**
-    upstream: business
+    upstream: domain-service
 
-  - id: partner-integration-api
+  - id: external-integration-api
     path: /external/**
     upstream: integration
 
@@ -109,7 +109,7 @@ client deadline
 
 Gateway의 circuit breaker는 upstream 연결 실패가 전체 진입점의 자원을 고갈시키는 것을 막는다. 하지만 이것만으로 충분하지 않을 수 있다.
 
-Business가 여러 외부 시스템을 호출한다면 Gateway는 어느 의존성이 실패했는지 알지 못한다. 이때 의존성별 circuit breaker는 실제 호출을 수행하는 Integration이나 Business client에 두는 편이 정확하다.
+Domain Service가 여러 외부 시스템을 호출한다면 Gateway는 어느 의존성이 실패했는지 알지 못한다. 이때 의존성별 circuit breaker는 실제 호출을 수행하는 Integration Adapter나 domain client에 두는 편이 정확하다.
 
 ```text
 Gateway Circuit Breaker
@@ -146,7 +146,7 @@ fallback response를 정상 응답으로 집계하면 가용성이 실제보다 
 
 ## 실패 발생 위치와 관측 위치를 나누기
 
-Integration에서 timeout이 발생하고 Business와 Gateway가 차례로 같은 실패를 관측할 수 있다. 단순히 서비스별 오류 건수를 더하면 하나의 장애가 여러 번 집계된다.
+Integration Adapter에서 timeout이 발생하고 Domain Service와 Gateway가 차례로 같은 실패를 관측할 수 있다. 단순히 서비스별 오류 건수를 더하면 하나의 장애가 여러 번 집계된다.
 
 구조화 이벤트에 다음 두 필드를 두면 의미를 구분할 수 있다.
 
@@ -165,17 +165,17 @@ Integration에서 timeout이 발생하고 Business와 Gateway가 차례로 같�
 다음 로직은 Gateway에 넣기 전에 다시 생각해야 한다.
 
 * 사용자 데이터베이스 조회
-* 콘텐츠별 권한과 상태 판단
-* 외부 API response의 업무 해석
+* 도메인별 권한과 상태 판단
+* 외부 API response의 도메인 해석
 * 도메인 객체 생성과 저장
 * 서비스마다 다른 token 발급 규칙
-* 실패를 정상 데이터로 바꾸는 업무 fallback
+* 실패를 정상 데이터로 바꾸는 도메인 fallback
 
 Gateway가 이 책임까지 가지면 모든 도메인 변경이 진입점 배포로 이어지고, 장애 영향 범위도 커진다.
 
 ## 결론을 내려보자
 
-Gateway는 시스템의 문지기이지만 업무의 주인은 아니다.
+Gateway는 시스템의 진입점이지만 도메인 정책의 owner는 아니다.
 
 * 공통 edge policy와 route를 관리한다.
 * 인증 정보의 얕은 검사는 가능하지만 도메인 권한은 소유 서비스가 판단한다.

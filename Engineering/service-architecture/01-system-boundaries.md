@@ -2,33 +2,33 @@
 description: 서비스 개수가 아니라 변경과 실패의 경계로 애플리케이션을 나누어보자
 ---
 
-# 서비스 경계는 어떻게 만들어졌을까?
+# 서비스 경계는 어떻게 나눌까?
 
-## 처음부터 MSA가 필요했을까?
+## 처음부터 MSA가 필요할까?
 
-새 프로젝트를 시작할 때 서비스를 먼저 여러 개로 나누면 구조가 좋아 보인다. 하지만 네트워크 호출, 배포 단위, 설정, 모니터링과 장애 지점도 같은 수만큼 늘어난다. 경계가 불분명한 상태에서의 분리는 복잡성을 없애지 않고 위치만 바꾼다.
+system을 설계할 때 서비스를 먼저 여러 개로 나누면 구조가 좋아 보인다. 하지만 네트워크 호출, 배포 단위, 설정, 모니터링과 장애 지점도 함께 늘어난다. 경계가 불분명한 상태에서의 분리는 복잡성을 없애지 않고 위치만 바꾼다.
 
 서비스 분리는 "MSA를 만들자"는 선언보다 서로 다른 변경 이유를 한 애플리케이션에서 다루기 어려워지는 지점에서 검토하는 편이 낫다.
 
-예를 들어 사용자 미션 정책과 외부 쿠폰사의 암호화 규격은 같은 요청 안에 존재하지만 바뀌는 이유는 완전히 다르다.
+예를 들어 도메인 정책과 외부 provider의 서명 규격은 같은 요청 안에 존재하지만 바뀌는 이유는 완전히 다르다.
 
-* 미션 정책은 제품 요구사항 때문에 바뀐다.
-* 쿠폰 요청 포맷은 외부 계약 때문에 바뀐다.
+* 도메인 정책은 제품 요구사항 때문에 바뀐다.
+* request format은 외부 계약 때문에 바뀐다.
 * 인증과 라우팅은 보안·운영 정책 때문에 바뀐다.
-* 운세 콘텐츠는 콘텐츠 공급 방식 때문에 바뀐다.
+* read model은 데이터 공급 방식 때문에 바뀐다.
 
-따라서 하나의 요청 흐름을 기능 목록이 아니라 **변경 이유**로 다시 나누었다.
+따라서 하나의 요청 흐름을 기능 목록이 아니라 **변경 이유**로 나눌 수 있다.
 
-## 네 서비스의 역할
+## 역할별 경계 예시
 
-예시 시스템은 다음 네 역할로 나눌 수 있다.
+예시 system은 다음 역할로 나눌 수 있다.
 
 | 서비스 | 주된 책임 | 소유하지 않는 것 |
 | --- | --- | --- |
-| Gateway | 외부 진입, 라우팅, 얕은 요청 검사, timeout, fallback | 사용자 업무 규칙과 데이터 |
-| Business | 사용자, 미션, 보상, 구매 등 업무 정책과 상태 | 외부 벤더의 세부 프로토콜 |
-| Integration | 외부 API adapter, 내부 공통 연동 | 콘텐츠별 사용자 정책 |
-| Content | 콘텐츠 생성·조회와 콘텐츠 데이터 | 인증과 파트너 정산 정책 |
+| Gateway | 외부 진입, 라우팅, 얕은 요청 검사, timeout, fallback | 도메인 규칙과 데이터 |
+| Domain Service | command validation, 정책과 상태 전이 | 외부 provider의 세부 protocol |
+| Integration Adapter | 외부 API adapter와 contract translation | 도메인별 정책 |
+| Read Service | query model 생성과 조회 | command 처리와 외부 인증 규칙 |
 
 요청 흐름을 단순화하면 아래와 같다.
 
@@ -36,30 +36,30 @@ description: 서비스 개수가 아니라 변경과 실패의 경계로 애플�
 flowchart LR
     Client["Client"] --> ALB["Load Balancer"]
     ALB --> Gateway["Gateway"]
-    Gateway --> Business["Business"]
-    Business --> Content["Content"]
-    Business --> Integration["Integration"]
+    Gateway --> Domain["Domain Service"]
+    Domain --> Read["Read Service"]
+    Domain --> Integration["Integration Adapter"]
     Integration --> External["External APIs"]
 ```
 
-Gateway가 요청을 받고, Business가 업무 결정을 내린다. Content는 콘텐츠 자체를, Integration은 외부 시스템과의 계약을 담당한다. 이 방향을 정해두면 "어디에 구현할까?"라는 질문을 매번 처음부터 논의하지 않아도 된다.
+Gateway가 요청을 받고, Domain Service가 도메인 결정을 내린다. Read Service는 query model을, Integration Adapter는 외부 시스템과의 계약을 담당한다. 이 방향을 정해두면 "어디에 구현할까?"라는 질문을 매번 처음부터 논의하지 않아도 된다.
 
 ## 데이터 소유권부터 확인해보자
 
-서비스 경계를 정할 때 가장 강한 기준은 데이터 소유권이었다.
+서비스 경계를 정할 때 가장 강한 기준은 데이터 소유권이다.
 
-사용자가 미션을 완료했는지, 보상을 받을 수 있는지는 Business가 판단한다. Integration이 외부 요청에 성공했더라도 사용자 보상 이력의 최종 상태까지 소유하지는 않는다. Content 역시 콘텐츠를 반환하지만 사용자의 구매 자격을 결정하지 않는다.
+command가 허용되는지와 최종 상태가 무엇인지는 Domain Service가 판단한다. Integration Adapter가 외부 요청에 성공했더라도 도메인 상태까지 소유하지는 않는다. Read Service도 조회 결과를 반환할 뿐 command의 허용 여부를 결정하지 않는다.
 
 이를 요청 하나로 풀어보자.
 
 ```text
-1. Business가 사용자와 보상 조건을 검증한다.
-2. Business가 중복 지급을 막기 위한 업무 상태를 만든다.
-3. Integration이 외부 API의 인증·암호화·응답 매핑을 처리한다.
-4. Business가 외부 결과를 업무 상태에 반영한다.
+1. Domain Service가 command와 현재 상태를 검증한다.
+2. Domain Service가 중복 실행을 막기 위한 처리 상태를 만든다.
+3. Integration Adapter가 외부 API의 인증, 서명과 응답 mapping을 처리한다.
+4. Domain Service가 외부 결과를 도메인 상태에 반영한다.
 ```
 
-여기서 중요한 것은 3번의 성공이 곧 전체 업무의 성공은 아니라는 점이다. 반대로 Business DB 저장이 성공했더라도 외부 지급이 실패할 수 있다. 서비스가 나뉘면 로컬 트랜잭션 하나로 모든 상태를 원자적으로 묶을 수 없으므로, 중복 요청과 부분 실패를 별도로 설계해야 한다.
+여기서 중요한 것은 외부 호출의 성공이 곧 전체 command의 성공은 아니라는 점이다. 반대로 domain state 저장이 성공했더라도 외부 처리가 실패할 수 있다. 서비스가 나뉘면 로컬 트랜잭션 하나로 모든 상태를 원자적으로 묶을 수 없으므로, 중복 요청과 부분 실패를 별도로 설계해야 한다.
 
 ## 호출 방향을 단순하게 유지하기
 
@@ -67,37 +67,37 @@ Gateway가 요청을 받고, Business가 업무 결정을 내린다. Content는 
 
 ```text
 나쁜 예
-Business -> Integration -> Business -> Content -> Integration
+Domain -> Integration -> Domain -> Read -> Integration
 
 권장 방향
-Gateway -> Business -> Integration
-                    -> Content
+Gateway -> Domain -> Integration
+                  -> Read
 ```
 
-외부에 공개할 계약을 Integration이 소유하는 특수한 경우에는 `Gateway -> Integration -> Business` 흐름도 존재할 수 있다. 이때도 Integration이 Business의 정책을 가져가는 것은 아니다. Integration은 외부 계약의 façade이고, Business는 내부 데이터 제공자로 남는다.
+외부에 공개할 계약을 Integration Adapter가 소유하는 특수한 경우에는 `Gateway -> Integration -> Domain` 흐름도 존재할 수 있다. 이때도 Integration Adapter가 Domain Service의 정책을 가져가는 것은 아니다. Integration Adapter는 외부 계약의 façade이고, Domain Service는 도메인 결정의 owner로 남는다.
 
-호출 방향을 정할 때 사용한 기준은 다음과 같다.
+호출 방향은 다음 기준으로 정할 수 있다.
 
-* 사용자 상태와 콘텐츠 정책이 필요하면 Business를 거친다.
-* 외부 프로토콜과 서명을 소유한 API라면 Integration이 진입점이 될 수 있다.
+* 도메인 상태와 정책이 필요하면 Domain Service를 거친다.
+* 외부 protocol과 서명을 소유한 API라면 Integration Adapter가 진입점이 될 수 있다.
 * `/internal/**` 계약은 외부 Gateway에 공개하지 않는다.
-* Content는 Business 정책을 역으로 호출하지 않는다.
+* Read Service는 command 정책을 역으로 소유하지 않는다.
 
-## 서비스 분리로 무엇을 얻었을까?
+## 서비스 분리로 무엇을 얻을 수 있을까?
 
 ### 변경 범위의 축소
 
-외부 API의 암호화 방식이나 response mapping이 바뀌어도 Business 도메인 코드를 직접 수정하지 않는다. 콘텐츠 공급 방식이 바뀌어도 Gateway route와 인증 정책은 유지할 수 있다.
+외부 API의 서명 방식이나 response mapping이 바뀌어도 Domain Service를 직접 수정하지 않는다. query model의 공급 방식이 바뀌어도 Gateway route와 command 정책은 유지할 수 있다.
 
 ### 독립적인 배포와 확장
 
-콘텐츠 조회와 미션 쓰기는 자원 사용 패턴이 다르다. 실행 단위가 나뉘면 병목이 있는 서비스만 별도로 확장하거나 배포할 수 있다.
+read-heavy query와 transaction write는 자원 사용 패턴이 다르다. 실행 단위가 나뉘면 병목이 있는 서비스만 별도로 확장하거나 배포할 수 있다.
 
 ### 실패 원인의 분리
 
-Gateway timeout인지, Business 규칙 실패인지, Integration의 외부 연동 실패인지 구분할 수 있다. 다만 이를 실제로 얻으려면 request ID, 구조화 로그, 서비스별 metric이 함께 있어야 한다.
+Gateway timeout인지, Domain Service의 정책 실패인지, Integration Adapter의 외부 연동 실패인지 구분할 수 있다. 다만 이를 실제로 얻으려면 request ID, 구조화 로그, 서비스별 metric이 함께 있어야 한다.
 
-## 대신 어떤 비용이 생겼을까?
+## 대신 어떤 비용을 감수해야 할까?
 
 서비스 분리는 공짜가 아니다.
 
@@ -105,7 +105,7 @@ Gateway timeout인지, Business 규칙 실패인지, Integration의 외부 연�
 * timeout, retry, circuit breaker를 명시해야 한다.
 * 배포 순서와 API 호환성을 관리해야 한다.
 * 여러 서비스의 로그를 하나의 요청으로 연결해야 한다.
-* 로컬 트랜잭션 대신 멱등성과 보상 흐름이 필요해진다.
+* 로컬 트랜잭션 대신 멱등성과 compensation flow가 필요해진다.
 * 서비스 수만큼 실행 환경과 운영 표면이 늘어난다.
 
 이 비용을 감당할 운영 체계가 없다면 모듈형 모놀리스가 더 나은 선택일 수 있다. 서비스 분리의 가치는 서비스 개수가 아니라 **독립적으로 변경하고 복구할 수 있는가**에서 나온다.
@@ -115,7 +115,7 @@ Gateway timeout인지, Business 규칙 실패인지, Integration의 외부 연�
 다음 현상이 반복되면 경계를 다시 봐야 한다.
 
 * 기능 하나를 배포할 때 항상 여러 서비스를 동시에 수정한다.
-* 같은 업무 규칙이 여러 서비스에 복제된다.
+* 같은 도메인 규칙이 여러 서비스에 복제된다.
 * 한 서비스가 다른 서비스의 DB를 직접 조회한다.
 * 내부 DTO가 모든 서비스의 공통 모델이 된다.
 * 장애가 발생했을 때 어느 서비스가 최종 책임자인지 알 수 없다.
@@ -128,8 +128,8 @@ Gateway timeout인지, Business 규칙 실패인지, Integration의 외부 연�
 서비스 경계는 기술 스택보다 변경 이유와 데이터 소유권에서 출발해야 한다.
 
 * Gateway는 외부 진입 정책을 소유한다.
-* Business는 사용자와 업무 상태를 소유한다.
-* Integration은 외부 시스템과의 계약을 소유한다.
-* Content는 콘텐츠 생성과 조회를 소유한다.
+* Domain Service는 command와 도메인 상태를 소유한다.
+* Integration Adapter는 외부 시스템과의 계약을 소유한다.
+* Read Service는 query model과 조회를 소유한다.
 
 이 분리의 가치는 독립 배포와 관측 체계가 같은 경계를 따를 때 드러난다. 코드 경계와 운영 경계가 같은 방향을 바라보지 않으면 MSA는 디렉터리가 여러 개인 모놀리스에 그치기 때문이다.

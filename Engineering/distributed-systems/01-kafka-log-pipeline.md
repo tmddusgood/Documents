@@ -33,11 +33,11 @@ application은 구조화 event를 stdout에 쓰고, 수집과 전송은 runtime 
 | --- | --- | --- |
 | 목적 | 진단과 관측 | 다른 업무 처리의 입력 |
 | 유실 영향 | 관측 공백 | 업무 상태 불일치 가능 |
-| 전송 실패 | 본 요청과 분리 가능 | 재처리와 보상 필요 |
+| 전송 실패 | 본 요청과 분리 가능 | 재처리와 compensation 필요 |
 | schema | 검색 중심 | consumer 계약 중심 |
 | 보존 | 운영 정책 | 업무·감사 정책 |
 
-결제, 정산, 보상과 감사 event는 application이 명시적으로 publish해야 할 수 있다. 이때는 database transaction과 message 발행 사이의 원자성 문제를 outbox 같은 pattern으로 다룬다.
+state-changing domain event와 audit event는 application이 명시적으로 publish해야 할 수 있다. 이때는 database transaction과 message 발행 사이의 원자성 문제를 outbox 같은 pattern으로 다룬다.
 
 일반 access log까지 같은 강한 보장을 적용하면 비용과 복잡도가 불필요하게 커질 수 있다.
 
@@ -58,7 +58,7 @@ application은 구조화 event를 stdout에 쓰고, 수집과 전송은 runtime 
   "statusClass": "server-error",
   "failureType": "UPSTREAM_TIMEOUT",
   "failureOrigin": "integration",
-  "observedBy": "business",
+  "observedBy": "domain-service",
   "durationBucket": "latency-bucket"
 }
 ```
@@ -72,9 +72,9 @@ Gateway에서 request ID를 생성하거나 기존 값을 검증해 downstream�
 ```text
 Gateway
   requestId / trace context 생성
-    -> Business
-      -> Integration
-      -> Content
+    -> Domain Service
+      -> Integration Adapter
+      -> Read Service
 ```
 
 각 서비스의 log에 trace ID와 span ID가 포함되면 trace에서 관련 log로 이동할 수 있다. 비동기 message에는 원래 request context와 새 consumer span의 관계를 header로 전달한다.
@@ -106,7 +106,7 @@ interface EventPublisher {
 }
 ```
 
-업무 event의 경우 publish 성공 여부를 명시적으로 처리한다. 관측 event는 best-effort 정책을 사용할 수 있지만 dropped event와 producer error metric을 남긴다.
+domain event의 경우 publish 성공 여부를 명시적으로 처리한다. 관측 event는 best-effort 정책을 사용할 수 있지만 dropped event와 producer error metric을 남긴다.
 
 producer 설정은 서로 영향을 준다.
 
@@ -123,7 +123,7 @@ producer 설정은 서로 영향을 준다.
 
 ## Producer Idempotence의 범위
 
-Kafka idempotent producer는 producer의 재전송이 같은 partition에 중복 기록되는 문제를 줄인다. 하지만 application이 새로운 message ID로 같은 업무 event를 다시 publish하는 것까지 자동으로 제거하지는 않는다.
+Kafka idempotent producer는 producer의 재전송이 같은 partition에 중복 기록되는 문제를 줄인다. 하지만 application이 새로운 message ID로 같은 domain event를 다시 publish하는 것까지 자동으로 제거하지는 않는다.
 
 end-to-end 중복 방지는 consumer와 destination도 함께 설계해야 한다.
 
@@ -182,7 +182,7 @@ application health에 Kafka log pipeline을 강하게 연결하지 않더라도 
 Kafka를 로그 pipeline에 사용하는 핵심은 application과 수집 경계를 명확히 하는 것이다.
 
 * 일반 로그는 stdout JSON과 collector 경로를 우선 검토한다.
-* 업무 event와 진단 log의 delivery 요구사항을 나눈다.
+* domain event와 진단 log의 delivery 요구사항을 나눈다.
 * request와 trace context로 서비스 간 event를 연결한다.
 * producer idempotence와 end-to-end 멱등성을 구분한다.
 * topic, schema, ACL과 retention을 운영 계약으로 관리한다.
