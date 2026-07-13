@@ -1,13 +1,7 @@
 # Table of contents
-* [Intro](README.md)
-
-## Project <a href="#project" id="project"></a>
-* [미소웨더](Experience/Misoweather/README.md)
-  * [기획 - 아이디어 및 유스케이스 정리](Experience/Misoweather/01.%20usecase.md)
-  * [DB 설계 - JPA 활용 중심](Experience/Misoweather/02.%20databse.md)
 
 ## Engineering <a href="#engineering" id="engineering"></a>
-* [Engineering](Engineering/README.md)
+* [Engineering](README.md)
   * [Service Architecture](Engineering/service-architecture/README.md)
     * [서비스 경계는 어떻게 나눌까?](Engineering/service-architecture/01-system-boundaries.md)
     * [외부 API를 Integration 경계로 모으는 이유](Engineering/service-architecture/02-external-integration-boundary.md)
