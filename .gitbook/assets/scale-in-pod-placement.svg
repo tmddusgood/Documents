@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="420" viewBox="0 0 840 420" role="img" aria-labelledby="title desc">
+<title id="title">설정 변경 전후의 서비스 파드 배치</title>
+<desc id="desc">파드를 3개에서 2개로 줄였을 때 처음에는 기본 노드 B와 추가 노드에 하나씩 남았다. 삭제 비용을 설정한 뒤에는 기본 노드 A와 B에 하나씩 남았다.</desc>
+<g font-family="Apple SD Gothic Neo, Noto Sans CJK KR, NanumGothic, Malgun Gothic, sans-serif">
+<rect x="0" y="0" width="840" height="420" rx="0" fill="#F6F9FB"/>
+<text x="26" y="42" text-anchor="start" font-size="30" font-weight="700" fill="#15334A">파드가 2개로 줄었을 때의 배치</text>
+<rect x="16" y="64" width="808" height="161" rx="12" fill="#FFFFFF" stroke="#CDD9E0" stroke-width="1.7"/>
+<text x="34" y="96" text-anchor="start" font-size="22" font-weight="700" fill="#163348">초기 배포</text>
+<rect x="35" y="110" width="249" height="97" rx="8" fill="#F7FAFC" stroke="#9BACB8" stroke-width="1.7"/>
+<text x="159" y="137" text-anchor="middle" font-size="19" font-weight="650" fill="#233F51">기본 노드 A</text>
+<rect x="84" y="152" width="151" height="38" rx="7" fill="#FFFFFF" stroke="#9AAAB4" stroke-width="1.7" stroke-dasharray="5 5"/>
+<text x="159" y="178" text-anchor="middle" font-size="18" font-weight="500" fill="#586B79">서비스 파드 없음</text>
+<rect x="294" y="110" width="249" height="97" rx="8" fill="#F7FAFC" stroke="#9BACB8" stroke-width="1.7"/>
+<text x="418" y="137" text-anchor="middle" font-size="19" font-weight="650" fill="#233F51">기본 노드 B</text>
+<rect x="343" y="152" width="151" height="38" rx="7" fill="#DAEAF7" stroke="#91ACC1" stroke-width="1.7"/>
+<text x="418" y="178" text-anchor="middle" font-size="19" font-weight="650" fill="#183C57">서비스 파드</text>
+<rect x="553" y="110" width="249" height="97" rx="8" fill="#ECF7F4" stroke="#4C8F84" stroke-width="1.7"/>
+<text x="677" y="137" text-anchor="middle" font-size="19" font-weight="650" fill="#233F51">추가 노드</text>
+<rect x="602" y="152" width="151" height="38" rx="7" fill="#DAEAF7" stroke="#91ACC1" stroke-width="1.7"/>
+<text x="677" y="178" text-anchor="middle" font-size="19" font-weight="650" fill="#183C57">서비스 파드</text>
+<rect x="16" y="241" width="808" height="161" rx="12" fill="#FFFFFF" stroke="#CDD9E0" stroke-width="1.7"/>
+<text x="34" y="273" text-anchor="start" font-size="22" font-weight="700" fill="#163348">pod-deletion-cost 설정 후</text>
+<rect x="35" y="287" width="249" height="97" rx="8" fill="#F7FAFC" stroke="#9BACB8" stroke-width="1.7"/>
+<text x="159" y="314" text-anchor="middle" font-size="19" font-weight="650" fill="#233F51">기본 노드 A</text>
+<rect x="84" y="329" width="151" height="38" rx="7" fill="#DAEAF7" stroke="#91ACC1" stroke-width="1.7"/>
+<text x="159" y="355" text-anchor="middle" font-size="19" font-weight="650" fill="#183C57">서비스 파드</text>
+<rect x="294" y="287" width="249" height="97" rx="8" fill="#F7FAFC" stroke="#9BACB8" stroke-width="1.7"/>
+<text x="418" y="314" text-anchor="middle" font-size="19" font-weight="650" fill="#233F51">기본 노드 B</text>
+<rect x="343" y="329" width="151" height="38" rx="7" fill="#DAEAF7" stroke="#91ACC1" stroke-width="1.7"/>
+<text x="418" y="355" text-anchor="middle" font-size="19" font-weight="650" fill="#183C57">서비스 파드</text>
+<rect x="553" y="287" width="249" height="97" rx="8" fill="#ECF7F4" stroke="#4C8F84" stroke-width="1.7"/>
+<text x="677" y="314" text-anchor="middle" font-size="19" font-weight="650" fill="#233F51">추가 노드</text>
+<rect x="602" y="329" width="151" height="38" rx="7" fill="#FFFFFF" stroke="#9AAAB4" stroke-width="1.7" stroke-dasharray="5 5"/>
+<text x="677" y="355" text-anchor="middle" font-size="18" font-weight="500" fill="#586B79">서비스 파드 없음</text>
+</g>
+</svg>

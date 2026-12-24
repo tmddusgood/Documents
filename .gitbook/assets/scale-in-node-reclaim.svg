@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="398" viewBox="0 0 840 398" role="img" aria-labelledby="title desc">
+<title id="title">축소 후 Karpenter가 추가 노드를 회수한 순서</title>
+<desc id="desc">추가 노드에서 마지막 서비스 파드가 내려가고 유예 기준을 채운 뒤 Karpenter가 노드 삭제를 시작해 EC2 종료와 루트 볼륨 삭제까지 이어졌다.</desc>
+<g font-family="Apple SD Gothic Neo, Noto Sans CJK KR, NanumGothic, Malgun Gothic, sans-serif">
+<rect x="0" y="0" width="840" height="398" rx="0" fill="#F7FAFC" />
+<text x="26" y="43" font-size="30" font-weight="700" fill="#18334A" text-anchor="start">파드가 줄어든 뒤 EC2가 종료되기까지</text>
+<rect x="18" y="62" width="804" height="315" rx="12" fill="#FFFFFF" stroke="#CDD8DF"/>
+<line x1="162" y1="92" x2="162" y2="341" stroke="#A0B1BC" stroke-width="2.5" />
+<text x="36" y="101" font-size="21" font-weight="500" fill="#526B7D" text-anchor="start">1차 축소</text>
+<circle cx="162" cy="94" r="5" fill="#718896"/>
+<text x="184" y="101" font-size="21" font-weight="500" fill="#18334A" text-anchor="start">HPA 목표 파드 수 3개에서 2개로 감소</text>
+<circle cx="162" cy="143" r="7" fill="#00755E"/>
+<text x="184" y="150" font-size="21" font-weight="700" fill="#18334A" text-anchor="start">추가 노드의 마지막 서비스 파드 종료</text>
+<circle cx="162" cy="192" r="5" fill="#718896"/>
+<text x="184" y="199" font-size="21" font-weight="500" fill="#18334A" text-anchor="start">기본 노드 2대에만 파드 1개씩 유지</text>
+<text x="36" y="248" font-size="21" font-weight="500" fill="#526B7D" text-anchor="start">유예 대기</text>
+<circle cx="162" cy="241" r="5" fill="#718896"/>
+<text x="184" y="248" font-size="21" font-weight="500" fill="#18334A" text-anchor="start">HPA 목표 파드 수 2개에서 1개로 감소</text>
+<text x="36" y="297" font-size="21" font-weight="700" fill="#006857" text-anchor="start">회수 시작</text>
+<circle cx="162" cy="290" r="7" fill="#00755E"/>
+<text x="184" y="297" font-size="21" font-weight="700" fill="#18334A" text-anchor="start">Karpenter가 미사용 추가 노드 삭제 시작</text>
+<text x="36" y="346" font-size="21" font-weight="500" fill="#526B7D" text-anchor="start">정리 완료</text>
+<circle cx="162" cy="339" r="5" fill="#718896"/>
+<text x="184" y="346" font-size="21" font-weight="500" fill="#18334A" text-anchor="start">EC2 종료와 루트 볼륨 삭제 확인</text>
+<line x1="710" y1="143" x2="723" y2="143" stroke="#238774" stroke-width="2" />
+<line x1="723" y1="143" x2="723" y2="290" stroke="#238774" stroke-width="2" />
+<line x1="710" y1="290" x2="723" y2="290" stroke="#238774" stroke-width="2" />
+<text x="735" y="223" font-size="21" font-weight="700" fill="#006857" text-anchor="start">consolidateAfter</text>
+</g>
+</svg>
