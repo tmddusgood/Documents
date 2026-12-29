@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="404" viewBox="0 0 840 404" role="img" aria-labelledby="title desc">
+<title id="title">독립된 두 15초 수집 루프와 파드 소멸 사이의 시차</title>
+<desc id="desc">파드가 Terminating에 머문 시간이 15초 수집 주기보다 짧아 앱 메트릭 수집기에는 up=0이 1회 남았지만 kube-state-metrics 다음 수집 시점에는 이미 Pod 객체가 소멸해 삭제 시각이 기록되지 않은 타임라인입니다.</desc>
+<g font-family="Apple SD Gothic Neo, Noto Sans CJK KR, NanumGothic, Malgun Gothic, sans-serif">
+  <rect x="0" y="0" width="840" height="404" fill="#F6F9FB"/>
+  <text x="26" y="40" font-size="25" font-weight="700" fill="#15334A">독립된 두 15초 수집 루프와 파드 소멸 사이의 시차</text>
+
+  <rect x="16" y="56" width="808" height="332" rx="12" fill="#FFFFFF" stroke="#CDD9E0" stroke-width="1.6"/>
+
+  <!-- 축소 시작 및 객체 소멸 기준 세로 점선 -->
+  <line x1="365" y1="84" x2="365" y2="312" stroke="#D4882A" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <text x="365" y="78" text-anchor="middle" font-size="12.5" font-weight="700" fill="#A65E12">스케일 인 시작</text>
+
+  <line x1="565" y1="84" x2="565" y2="312" stroke="#8C9BA6" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <text x="565" y="78" text-anchor="middle" font-size="12.5" font-weight="700" fill="#526B7D">Pod 객체 소멸</text>
+
+  <!-- 트랙 1: 파드 수명 주기 -->
+  <text x="34" y="120" font-size="15.5" font-weight="700" fill="#18334A">축소 대상 파드</text>
+  <text x="34" y="139" font-size="12.5" font-weight="500" fill="#586B79">실제 상태 변화</text>
+
+  <rect x="195" y="100" width="170" height="46" rx="7" fill="#ECF7F4" stroke="#4C8F84" stroke-width="1.6"/>
+  <text x="280" y="128" text-anchor="middle" font-size="14" font-weight="700" fill="#165348">Running (Ready)</text>
+
+  <rect x="365" y="100" width="200" height="46" rx="7" fill="#FEF4E6" stroke="#D4882A" stroke-width="1.6"/>
+  <text x="465" y="121" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8C4E0A">Terminating (15초 미만)</text>
+  <text x="465" y="138" text-anchor="middle" font-size="12" font-weight="500" fill="#9E5B14">preStop(10초) 중 포트 먼저 종료</text>
+
+  <rect x="565" y="100" width="235" height="46" rx="7" fill="#F8FAFC" stroke="#9AAAB4" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <text x="682" y="128" text-anchor="middle" font-size="13.5" font-weight="600" fill="#586B79">API 서버에서 완전히 제거됨</text>
+
+  <!-- 트랙 2: 앱 메트릭 수집 루프 -->
+  <text x="34" y="204" font-size="15.5" font-weight="700" fill="#18334A">앱 메트릭 수집</text>
+  <text x="34" y="223" font-size="12.5" font-weight="500" fill="#586B79">15초 주기 독립 루프</text>
+  <line x1="195" y1="208" x2="800" y2="208" stroke="#CDD9E0" stroke-width="2"/>
+
+  <circle cx="270" cy="208" r="6" fill="#3D7EA6"/>
+  <rect x="208" y="172" width="124" height="26" rx="5" fill="#E8F2FA" stroke="#6B96B8" stroke-width="1.3"/>
+  <text x="270" y="190" text-anchor="middle" font-size="13" font-weight="700" fill="#183C57">up = 1 기록</text>
+
+  <circle cx="495" cy="208" r="7" fill="#C94A4A"/>
+  <rect x="397" y="172" width="196" height="26" rx="5" fill="#FCE8E8" stroke="#C94A4A" stroke-width="1.5"/>
+  <text x="495" y="190" text-anchor="middle" font-size="13" font-weight="700" fill="#9F2B2B">닫힌 포트 조회: up = 0 기록</text>
+
+  <circle cx="720" cy="208" r="5" fill="#9AAAB4"/>
+  <text x="720" y="192" text-anchor="middle" font-size="12.5" font-weight="500" fill="#687B88">수집 대상 해제</text>
+
+  <!-- 트랙 3: 상태 메트릭 수집 루프 -->
+  <text x="34" y="282" font-size="15.5" font-weight="700" fill="#18334A">상태 메트릭 수집</text>
+  <text x="34" y="301" font-size="12.5" font-weight="500" fill="#586B79">kube-state-metrics (15초)</text>
+  <line x1="195" y1="288" x2="800" y2="288" stroke="#CDD9E0" stroke-width="2"/>
+
+  <circle cx="330" cy="288" r="6" fill="#3D7EA6"/>
+  <rect x="218" y="252" width="224" height="26" rx="5" fill="#E8F2FA" stroke="#6B96B8" stroke-width="1.3"/>
+  <text x="330" y="270" text-anchor="middle" font-size="13" font-weight="650" fill="#183C57">축소 직전 조회 (삭제 시각 없음)</text>
+
+  <circle cx="635" cy="288" r="7" fill="#C97316"/>
+  <rect x="490" y="252" width="290" height="26" rx="5" fill="#FEF4E6" stroke="#C97316" stroke-width="1.5"/>
+  <text x="635" y="270" text-anchor="middle" font-size="13" font-weight="700" fill="#8C4E0A">스냅샷에 Pod 없음 (삭제 시각 미기록)</text>
+
+  <!-- 하단 요약 배너 -->
+  <rect x="36" y="330" width="768" height="40" rx="8" fill="#F7FAFC" stroke="#CDD9E0" stroke-width="1.3"/>
+  <text x="420" y="355" text-anchor="middle" font-size="14" font-weight="600" fill="#233F51">종료 구간이 두 상태 수집 시점(15초 간격) 사이에 끝나면서 up=0만 남고 deletion_timestamp는 누락됨</text>
+</g>
+</svg>

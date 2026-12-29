@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="448" viewBox="0 0 840 448" role="img" aria-labelledby="title desc">
+<title id="title">단일 Private EC2 내부 네 개의 독립 Valkey 프로세스와 볼륨 격리</title>
+<desc id="desc">t4g.small 단일 호스트 안에서 포트 6379부터 6382까지 네 개의 독립 Valkey 프로세스를 MemoryMax와 /dev/shm 비밀값 주입으로 분리하고, 운영 인증은 전용 암호화 EBS에, 나머지 세 역할은 별도 공유 암호화 EBS에 마운트한 구조입니다.</desc>
+<g font-family="Apple SD Gothic Neo, Noto Sans CJK KR, NanumGothic, Malgun Gothic, sans-serif">
+  <rect x="0" y="0" width="840" height="448" fill="#F6F9FB"/>
+  <text x="26" y="38" font-size="25" font-weight="700" fill="#15334A">단일 Private EC2(t4g.small) 내부 네 프로세스와 볼륨 격리</text>
+
+  <!-- EC2 호스트 외곽 박스 -->
+  <rect x="16" y="54" width="808" height="278" rx="12" fill="#FFFFFF" stroke="#9BACB8" stroke-width="1.8"/>
+  <text x="34" y="81" font-size="16" font-weight="700" fill="#163348">Private 서브넷 단일 EC2 호스트 (t4g.small, 2 vCPU / 2GiB) — 포트별 클라이언트 보안 그룹 분리</text>
+
+  <!-- /dev/shm 런타임 비밀값 바 -->
+  <rect x="34" y="94" width="772" height="38" rx="7" fill="#F1F6FA" stroke="#B7C8D4" stroke-width="1.4"/>
+  <text x="420" y="118" text-anchor="middle" font-size="13.5" font-weight="650" fill="#1E425E">런타임 설정 격리: 기동 시 SSM SecureString 복호화 후 /dev/shm(tmpfs, 0400)에만 설정 생성 및 중지 시 삭제</text>
+
+  <!-- 프로세스 1: 운영 인증 (6379) -->
+  <rect x="34" y="146" width="184" height="168" rx="9" fill="#ECF7F4" stroke="#3D8B7D" stroke-width="1.8"/>
+  <text x="126" y="172" text-anchor="middle" font-size="16" font-weight="700" fill="#124A40">운영 인증 (6379)</text>
+  <rect x="58" y="184" width="136" height="26" rx="5" fill="#D2EDE6" stroke="#3D8B7D" stroke-width="1.2"/>
+  <text x="126" y="202" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0F463C">noeviction</text>
+  <text x="126" y="232" text-anchor="middle" font-size="13.5" font-weight="600" fill="#233F51">maxmemory 192MiB</text>
+  <text x="126" y="254" text-anchor="middle" font-size="13" font-weight="500" fill="#466070">MemoryMax 320M</text>
+  <text x="126" y="280" text-anchor="middle" font-size="13" font-weight="650" fill="#124A40">AOF(everysec) + RDB</text>
+  <text x="126" y="299" text-anchor="middle" font-size="12" font-weight="500" fill="#466070">운영 보안 그룹 전용</text>
+
+  <!-- 프로세스 2: 운영 캐시 (6380) -->
+  <rect x="230" y="146" width="184" height="168" rx="9" fill="#EFF6FC" stroke="#6B96B8" stroke-width="1.6"/>
+  <text x="322" y="172" text-anchor="middle" font-size="16" font-weight="700" fill="#183C57">운영 캐시 (6380)</text>
+  <rect x="254" y="184" width="136" height="26" rx="5" fill="#DAEAF7" stroke="#6B96B8" stroke-width="1.2"/>
+  <text x="322" y="202" text-anchor="middle" font-size="13.5" font-weight="700" fill="#183C57">volatile-lru</text>
+  <text x="322" y="232" text-anchor="middle" font-size="13.5" font-weight="600" fill="#233F51">maxmemory 256MiB</text>
+  <text x="322" y="254" text-anchor="middle" font-size="13" font-weight="500" fill="#466070">MemoryMax 384M</text>
+  <text x="322" y="280" text-anchor="middle" font-size="13" font-weight="650" fill="#183C57">AOF(everysec) + RDB</text>
+  <text x="322" y="299" text-anchor="middle" font-size="12" font-weight="500" fill="#466070">운영 보안 그룹 전용</text>
+
+  <!-- 프로세스 3: Stage (6381) -->
+  <rect x="426" y="146" width="184" height="168" rx="9" fill="#F7FAFC" stroke="#9BACB8" stroke-width="1.6"/>
+  <text x="518" y="172" text-anchor="middle" font-size="16" font-weight="700" fill="#233F51">Stage (6381)</text>
+  <rect x="450" y="184" width="136" height="26" rx="5" fill="#E6EEF4" stroke="#8FA4B3" stroke-width="1.2"/>
+  <text x="518" y="202" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2B495E">volatile-lru</text>
+  <text x="518" y="232" text-anchor="middle" font-size="13.5" font-weight="600" fill="#233F51">maxmemory 96MiB</text>
+  <text x="518" y="254" text-anchor="middle" font-size="13" font-weight="500" fill="#466070">MemoryMax 160M</text>
+  <text x="518" y="280" text-anchor="middle" font-size="13" font-weight="650" fill="#233F51">독립 디렉터리 RDB</text>
+  <text x="518" y="299" text-anchor="middle" font-size="12" font-weight="500" fill="#466070">Stage 클라이언트 SG</text>
+
+  <!-- 프로세스 4: 개발 (6382) -->
+  <rect x="622" y="146" width="184" height="168" rx="9" fill="#F7FAFC" stroke="#9BACB8" stroke-width="1.6"/>
+  <text x="714" y="172" text-anchor="middle" font-size="16" font-weight="700" fill="#233F51">개발 (6382)</text>
+  <rect x="646" y="184" width="136" height="26" rx="5" fill="#E6EEF4" stroke="#8FA4B3" stroke-width="1.2"/>
+  <text x="714" y="202" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2B495E">volatile-lru</text>
+  <text x="714" y="232" text-anchor="middle" font-size="13.5" font-weight="600" fill="#233F51">maxmemory 96MiB</text>
+  <text x="714" y="254" text-anchor="middle" font-size="13" font-weight="500" fill="#466070">MemoryMax 160M</text>
+  <text x="714" y="280" text-anchor="middle" font-size="13" font-weight="650" fill="#233F51">독립 디렉터리 RDB</text>
+  <text x="714" y="299" text-anchor="middle" font-size="12" font-weight="500" fill="#466070">고정 개발 클라이언트 SG</text>
+
+  <!-- 볼륨 마운트 연결선 -->
+  <g stroke="#5D847C" stroke-width="2">
+    <line x1="126" y1="314" x2="126" y2="356"/>
+    <circle cx="126" cy="356" r="3.5" fill="#3D8B7D"/>
+  </g>
+  <g stroke="#6B96B8" stroke-width="2">
+    <line x1="322" y1="314" x2="322" y2="356"/>
+    <line x1="518" y1="314" x2="518" y2="356"/>
+    <line x1="714" y1="314" x2="714" y2="356"/>
+    <circle cx="322" cy="356" r="3.5" fill="#6B96B8"/>
+    <circle cx="518" cy="356" r="3.5" fill="#6B96B8"/>
+    <circle cx="714" cy="356" r="3.5" fill="#6B96B8"/>
+  </g>
+
+  <!-- 하단 EBS 볼륨 2개 분리 -->
+  <rect x="34" y="356" width="184" height="74" rx="10" fill="#ECF7F4" stroke="#3D8B7D" stroke-width="1.8"/>
+  <text x="126" y="385" text-anchor="middle" font-size="14.5" font-weight="700" fill="#124A40">전용 암호화 EBS (gp3)</text>
+  <text x="126" y="408" text-anchor="middle" font-size="12.5" font-weight="500" fill="#234F47">인증 키 디스크 쓰기 분리</text>
+
+  <rect x="230" y="356" width="576" height="74" rx="10" fill="#FFFFFF" stroke="#6B96B8" stroke-width="1.8"/>
+  <text x="518" y="385" text-anchor="middle" font-size="14.5" font-weight="700" fill="#183C57">별도 공유 암호화 EBS (gp3)</text>
+  <text x="518" y="408" text-anchor="middle" font-size="12.5" font-weight="500" fill="#466070">역할별 하위 마운트 경로 분리 (/prod-cache, /stage, /dev)</text>
+</g>
+</svg>

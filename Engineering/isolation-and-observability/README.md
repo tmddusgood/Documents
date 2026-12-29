@@ -1,11 +1,12 @@
 ---
-description: 공용 Gateway 안에서의 Kafka 전송 격리, 오토스케일링용 Prometheus 분리와 SLO 시차 보정, 부하 테스트 숫자의 함정을 다룬 기록입니다.
+description: WebFlux Gateway의 Kafka 블로킹 격리와 SSA 필드 충돌, Prometheus /federate 분리와 스냅샷 시차, 히스토그램 백분위수 및 부하 시험 생존 편향을 다룬 기록입니다.
 ---
 
 # 장애 격리와 관측, 부하 검증
 
-한쪽의 지연이나 수집 타이밍 차이가 다른 API나 오토스케일링, 대시보드 판정까지 흔들지 않도록 경계를 나누고 측정 기준을 다듬은 기록입니다.
+한 경로의 지연이나 수집 주기 차이가 다른 API와 오토스케일링 루프, SLO 판정, 부하 시험 해석을 왜곡하지 않도록 격리하고 검증한 기록입니다.
 
-* [공용 Gateway로 클라이언트 로그를 옮기며 겪은 Kafka 격리와 배포 충돌](01-gateway-kafka-log-isolation.md): WebFlux Gateway 안에서 Kafka 로그 전송을 분리하고, 첫 요청 워밍업과 Argo CD Server-Side Apply 충돌, 4노드 롤링 업데이트 병목을 해결한 과정
-* [오토스케일링용 내부 Prometheus 분리와 KEDA 축소 시 SLO 수집 시차 해결](02-prometheus-federation-and-scale-down-slo.md): 무거운 대시보드 조회 때문에 오토스케일링이 멈추지 않게 수집기를 나누고, 정상 스케일 인 뒤에 뜨던 잘못된 수집 실패 경고를 잡은 이야기
-* [여러 파드의 p95를 합산하는 방법과 중단된 부하 테스트의 착시](03-histogram-buckets-and-load-test-pitfalls.md): 파드가 여러 개일 때 히스토그램 버킷으로 꼬리 지연을 계산한 이유와, 도중에 멈춘 배포 부하 테스트의 `p95`가 오히려 더 낮게 나왔던 까닭
+* [공용 Gateway로 클라이언트 로그를 옮기며 겪은 Kafka 격리와 배포 충돌](01-gateway-kafka-log-isolation.md): `KafkaProducer` 초기 메타데이터 동기 블로킹 격리와 Kubernetes Server-Side Apply 필드 소유권 충돌, 4노드 강제 확장 시험 실패를 거친 단계적 이전 기록
+* [오토스케일링용 내부 Prometheus 분리와 KEDA 축소 시 수집 시차](02-prometheus-federation-and-scale-down-slo.md): 백프레셔 역류를 막는 `/federate` Pull 분리와, 스냅샷 기반인 `kube-state-metrics`에서 정상 축소 파드의 삭제 시각이 빠지던 `15초` 시차 보정
+* [파드가 여러 개일 때 평균 응답 시간과 개별 p95 평균이 틀리는 이유](03-multi-pod-latency-histogram-buckets.md): 빠른 `503` 폴백의 산술 평균 왜곡과 백분위수 비가산성을 짚고, 명시적 `slo` 히스토그램 버킷과 카디널리티 한도를 설계한 원리
+* [같은 피크에서 배포 시험의 p95가 더 낮았는데도 실패로 처리한 이유](04-aborted-rollout-load-test-p95-illusion.md): 로컬 트리거 단절로 겪은 가짜 무오류 완주 시행착오와, 조기 중단된 부하 시험의 생존 편향 및 적은 가상 계정이 과장한 DB 행 잠금을 분리해 해석한 실험기

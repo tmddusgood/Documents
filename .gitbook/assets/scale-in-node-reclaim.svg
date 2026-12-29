@@ -22,9 +22,10 @@
 <text x="36" y="346" font-size="21" font-weight="500" fill="#526B7D" text-anchor="start">정리 완료</text>
 <circle cx="162" cy="339" r="5" fill="#718896"/>
 <text x="184" y="346" font-size="21" font-weight="500" fill="#18334A" text-anchor="start">EC2 종료와 루트 볼륨 삭제 확인</text>
-<line x1="710" y1="143" x2="723" y2="143" stroke="#238774" stroke-width="2" />
-<line x1="723" y1="143" x2="723" y2="290" stroke="#238774" stroke-width="2" />
-<line x1="710" y1="290" x2="723" y2="290" stroke="#238774" stroke-width="2" />
-<text x="735" y="223" font-size="21" font-weight="700" fill="#006857" text-anchor="start">consolidateAfter</text>
+<line x1="608" y1="143" x2="622" y2="143" stroke="#238774" stroke-width="2" />
+<line x1="622" y1="143" x2="622" y2="290" stroke="#238774" stroke-width="2" />
+<line x1="608" y1="290" x2="622" y2="290" stroke="#238774" stroke-width="2" />
+<text x="634" y="214" font-size="19" font-weight="700" fill="#006857" text-anchor="start">consolidateAfter</text>
+<text x="634" y="238" font-size="16" font-weight="600" fill="#238774" text-anchor="start">(10분 유예)</text>
 </g>
 </svg>

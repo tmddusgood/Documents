@@ -1,11 +1,12 @@
 ---
-description: EKS에서 동적 노드가 제때 반납되게 만든 컨트롤러와, 같은 ALB 뒤에서 트래픽을 안전하게 옮기고 자동 롤백 이슈를 잡은 기록입니다.
+description: ReplicaSet 축소 정렬 규칙과 Karpenter 노드 회수, 동일 ALB 가중치 전환, 슬라이딩 윈도우 롤백 조건과 배포 시 소켓 드레이닝 원리를 다룬 기록입니다.
 ---
 
 # Kubernetes와 트래픽 전환
 
-ECS에서 운영하던 서비스를 EKS로 옮기고, 평소에는 고정 노드를 쓰다가 트래픽이 몰릴 때만 Karpenter로 노드를 더 띄우는 구조를 운영하며 겪은 일들을 모았습니다.
+ECS에서 돌아가던 상용 워크로드를 EKS로 옮기고, 상시 기본 노드와 Karpenter 탄력 노드를 함께 운영하며 마주친 스케일링 및 네트워크 전환 기록입니다.
 
-* [HPA가 파드를 줄였는데 Karpenter가 띄운 노드는 왜 남았을까?](01-pod-deletion-cost-and-node-reclaim.md): `WhenEmpty` 설정은 그대로 둔 채 추가 노드에 뜬 파드가 먼저 내려가도록 `pod-deletion-cost` 컨트롤러를 만들어 붙인 이야기
-* [ECS와 EKS를 같은 ALB 뒤에 두고 트래픽을 옮긴 방법](02-same-alb-weighted-cutover.md): DNS를 흔들지 않고 기존 ALB 리스너 가중치만으로 요청을 조금씩 넘기면서, `100%` 구간에서 달라지는 자동 롤백 조건을 조정한 과정
-* [없는 경로 요청이 EKS 트래픽을 ECS로 되돌린 이유](03-unmapped-route-500-and-rollback.md): 서버는 멀쩡한데 외부 스캐너 요청 `317건` 때문에 자동 롤백이 발동했던 원인을 따라가고 응답 코드를 `404`로 정리한 기록
+* [HPA가 파드를 줄였는데 Karpenter가 띄운 노드는 왜 남았을까?](01-pod-deletion-cost-and-node-reclaim.md): `ReplicaSet`의 축소 대상 정렬 순서와 `UID` 타이브레이커 때문에 추가 노드 파드가 남던 원인을 찾고, `pod-deletion-cost` 컨트롤러로 회수 순서를 맞춘 과정
+* [ECS와 EKS를 같은 ALB 뒤에 두고 트래픽을 옮긴 방법](02-same-alb-weighted-cutover.md): DNS TTL 캐시 지연을 피하려고 동일 ALB 리스너 가중치와 `TargetGroupBinding`으로 전환하면서 S3 원본 로그 기준 관측과 `100%` 구간 롤백 분기를 설계한 기록
+* [없는 경로 요청이 EKS 트래픽을 ECS로 되돌린 이유](03-unmapped-route-500-and-rollback.md): 경로 미매핑에 부여했던 전용 `500` 응답이 `4분` 겹치는 두 개의 `5분` 평가 창에 복제 반영되어 자동 복귀를 일으킨 원인과 `404` 경계 수정
+* [ECS 배포 때마다 나던 5xx가 EKS 전환 뒤 사라진 이유](04-deploy-5xx-from-ecs-to-eks.md): Cloud Map DNS 캐시와 `SIGTERM` 경합, ALB와 Netty 유휴 타임아웃 역전, `ClusterIP` Keep-Alive 연결 재사용 편중을 차례로 해소한 원리 정리
