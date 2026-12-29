@@ -10,7 +10,7 @@
   * [공용 Gateway로 클라이언트 로그를 옮기며 겪은 Kafka 격리와 배포 충돌](Engineering/isolation-and-observability/01-gateway-kafka-log-isolation.md)
   * [오토스케일링용 내부 Prometheus 분리와 KEDA 축소 시 수집 시차](Engineering/isolation-and-observability/02-prometheus-federation-and-scale-down-slo.md)
   * [파드가 여러 개일 때 평균 응답 시간과 개별 p95 평균이 틀리는 이유](Engineering/isolation-and-observability/03-multi-pod-latency-histogram-buckets.md)
-  * [같은 피크에서 배포 시험의 p95가 더 낮았는데도 실패로 처리한 이유](Engineering/isolation-and-observability/04-aborted-rollout-load-test-p95-illusion.md)
+  * [같은 피크에서 배포 테스트의 p95가 더 낮았는데도 실패로 처리한 이유](Engineering/isolation-and-observability/04-aborted-rollout-load-test-p95-illusion.md)
 * [GitOps 배포와 IaC, 인증](Engineering/gitops-and-iac/README.md)
   * [Argo CD와 Terraform이 같은 클러스터를 다룰 때 담당 구역 나누기](Engineering/gitops-and-iac/01-argocd-ownership-and-digest-pinning.md)
   * [운영 중인 VPC에 새 클러스터를 올릴 때와 콘솔 변경 뒤의 Terraform 정리](Engineering/gitops-and-iac/02-live-vpc-plan-and-terraform-drift.md)
